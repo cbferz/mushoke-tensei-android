@@ -48,10 +48,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val collected = mutableSetOf<Int>().apply { addAll(0 until saved.collectedSeeds.coerceIn(0,6)) }
     private var mana = saved.mana.coerceIn(0f,100f)
     private var quest = saved.questStage.coerceIn(0,2)
-    private var health = 100f
-    private var potionCount = 3
-    private var xp = 0
-    private var level = 1
+    private var health = saved.health
+    private var potionCount = saved.potions
+    private var xp = saved.experience
+    private var level = saved.level
     private var yaw = 35f
     private var pitch = 18f
     private var cameraDistance = 7f
@@ -76,6 +76,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var noticeTime = 5f
     private var questVisible = true
     private var inventoryVisible = false
+    private var mapVisible = false
     private var disposed = false
     private val activePointers = mutableSetOf<Int>()
 
@@ -99,6 +100,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                     hit(x,y,.72f,.81f) -> castPulse()
                     hit(x,y,.57f,.81f) -> usePotion()
                     hit(x,y,.96f,.94f) -> questVisible = !questVisible
+                    hit(x,y,.84f,.94f) -> inventoryVisible = !inventoryVisible
+                    hit(x,y,.72f,.94f) -> mapVisible = !mapVisible
                     else -> { lookPointer = pointer; lastX=x; lastY=y }
                 }
             } else if (x < w*.25f && y < h*.22f) inventoryVisible = !inventoryVisible
@@ -296,7 +299,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         potionCount--;health=(health+35f).coerceAtMost(100f);notify("Restoration potion used.")
     }
     private fun notify(text:String){notice=text;noticeTime=3.5f}
-    private fun saveGame(){LocalSave.store(SaveData(player.x,player.z,mana,collected.size,quest))}
+    private fun saveGame(){
+        LocalSave.store(SaveData(
+            playerX=player.x,playerZ=player.z,mana=mana,
+            collectedSeeds=collected.size,questStage=quest,
+            health=health,potions=potionCount,experience=xp,level=level,dayClock=dayClock
+        ))
+    }
     
     override fun render(delta:Float) {
         val dt=delta.coerceIn(0f,.05f)
@@ -306,6 +315,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         wardTime=(wardTime-dt).coerceAtLeast(0f)
         pulseTime=(pulseTime-dt).coerceAtLeast(0f)
         dayClock+=dt;autosave+=dt;noticeTime-=dt
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         if(autosave>18f){autosave=0f;saveGame()}
         val daylight=.5f+.5f*sin(dayClock/45f)
         val sky=Color(.035f+.25f*daylight,.06f+.34f*daylight,.12f+.42f*daylight,1f)
@@ -324,6 +334,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private fun drawHud() {
         val daylight=.5f+.5f*sin(dayClock/45f)
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
         shapes.projectionMatrix.setToOrtho2D(0f,0f,w,h)
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
@@ -335,6 +348,21 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         action(w*.87f,h*.81f);action(w*.72f,h*.81f);action(w*.57f,h*.81f)
         if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
         if(pulseTime>0f){shapes.color=Color(.25f,.85f,1f,.35f);shapes.circle(w*.5f,h*.5f,(1f-pulseTime)*180f+20f)}
+        if(inventoryVisible){
+            shapes.color=Color(.025f,.045f,.075f,.94f);shapes.rect(w*.32f,h*.30f,w*.38f,h*.42f)
+            shapes.color=Color(.28f,.62f,.76f,.9f);shapes.rect(w*.32f,h*.70f,w*.38f,4f)
+        }
+        if(mapVisible){
+            shapes.color=Color(.025f,.045f,.075f,.92f);shapes.rect(w*.76f,h*.57f,w*.21f,h*.34f)
+            shapes.color=Color(.2f,.35f,.28f,1f);shapes.rect(w*.775f,h*.59f,w*.18f,h*.30f)
+            shapes.color=Color(.9f,.85f,.55f,1f);shapes.circle(w*.865f,h*.74f,5f)
+            shapes.color=Color(.25f,.88f,1f,1f)
+            crystals.indices.filter{it !in collected}.forEach{i->
+                val px=w*.865f+(crystals[i].x-player.x)*3f
+                val py=h*.74f+(crystals[i].y-player.z)*3f
+                if(px>w*.78f&&px<w*.95f&&py>h*.60f&&py<h*.88f)shapes.circle(px,py,3f)
+            }
+        }
         shapes.end()
         hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
         font.color=Color.WHITE;font.data.setScale(1f)
@@ -344,17 +372,34 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.draw(hud,"JUMP",w*.84f,h*.18f+5f);font.draw(hud,"RUN",w*.85f,h*.39f+5f)
         font.draw(hud,"TALK",w*.84f,h*.60f+5f);font.draw(hud,"WARD",w*.84f,h*.81f+5f)
         font.draw(hud,"PULSE",w*.69f,h*.81f+5f);font.draw(hud,"POTION",w*.54f,h*.81f+5f)
+        font.draw(hud,"QUEST",w*.93f,h*.94f);font.draw(hud,"BAG",w*.82f,h*.94f);font.draw(hud,"MAP",w*.70f,h*.94f)
         if(questVisible){
             font.color=Color(.95f,.88f,.68f,1f)
             font.draw(hud,"QUEST • "+if(quest==2)"SHRINE RESTORED" else if(quest==1)"Find six Aether Crystals" else "Speak to the village guide",24f,h-96f)
             font.color=Color.WHITE
             font.draw(hud,if(quest==2)"The valley is at peace." else "Guide: beside the village houses",24f,h-116f)
         }
-        if(inventoryVisible)font.draw(hud,"INVENTORY • Crystals "+collected.size+" • Potions "+potionCount,w*.35f,h*.56f)
+        if(inventoryVisible){
+            font.color=Color(.95f,.91f,.78f,1f);font.data.setScale(1.05f)
+            font.draw(hud,"ADVENTURER'S SATCHEL",w*.35f,h*.67f)
+            font.data.setScale(.9f);font.color=Color.WHITE
+            font.draw(hud,"Aether Crystals: "+collected.size+"/6",w*.35f,h*.61f)
+            font.draw(hud,"Restoration Potions: "+potionCount,w*.35f,h*.56f)
+            font.draw(hud,"Experience: "+xp+"   •   Level: "+level,w*.35f,h*.51f)
+            font.draw(hud,"Mana: "+mana.toInt()+"/100",w*.35f,h*.46f)
+            font.color=Color(.65f,.78f,.85f,1f);font.data.setScale(.72f)
+            font.draw(hud,"Tap the satchel icon to close",w*.35f,h*.36f)
+        }
+        if(mapVisible){
+            font.color=Color.WHITE;font.data.setScale(.72f)
+            font.draw(hud,"VALLEY MAP",w*.79f,h*.89f)
+            font.draw(hud,"You are the gold marker",w*.78f,h*.585f)
+        }
         if(noticeTime>0f){font.color=Color(.98f,.92f,.72f,1f);font.data.setScale(.95f);font.draw(hud,notice,w*.28f,h*.16f)}
         font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.72f)
         font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  J: quest  •  BACK: menu",18f,18f)
         hud.end()
+        Gdx.gl.glDisable(GL20.GL_BLEND)
     }
     private fun action(x:Float,y:Float){shapes.color=Color(.12f,.25f,.34f,.86f);shapes.circle(x,y,46f)}
     override fun resize(width:Int,height:Int)=updateCamera(width,height)
