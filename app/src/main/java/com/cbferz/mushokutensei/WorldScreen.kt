@@ -29,6 +29,9 @@ import kotlin.math.sin
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val modelBatch = ModelBatch()
     private val environment = Environment()
+    private val environmentCycle = EnvironmentCycle(environment)
+    private val audioManager = AudioManager()
+    private var weatherLabel = "CLEAR"
     private val camera = PerspectiveCamera(GameConfig.CAMERA_FIELD_OF_VIEW_DEGREES, 1f, 1f)
     private val world = ChunkWorld()
     private val savedData = LocalSave.load()
@@ -146,9 +149,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     override fun show() {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-        Gdx.gl.glClearColor(0.48f, 0.68f, 0.82f, 1f)
-        environment.set(ColorAttribute(ColorAttribute.AmbientLight, 0.72f, 0.74f, 0.78f, 1f))
-        environment.add(DirectionalLight().set(0.9f, 0.86f, 0.78f, -1f, -0.8f, -0.25f))
+        audioManager.startAmbient()
+        weatherLabel = environmentCycle.weatherLabel()
         createPlayer()
         world.updateAround(playerPosition)
         updateCamera(Gdx.graphics.width, Gdx.graphics.height)
@@ -339,6 +341,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun render(delta: Float) {
         val safeDelta = delta.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
         updateMovement(safeDelta)
+        weatherLabel = environmentCycle.update(safeDelta)
+        val sky = environmentCycle.skyColor()
+        Gdx.gl.glClearColor(sky.r, sky.g, sky.b, 1f)
         if (messageTimer > 0f) messageTimer -= safeDelta
         autosaveTimer += safeDelta
         if (autosaveTimer >= GameConfig.AUTOSAVE_INTERVAL_SECONDS) {
@@ -376,7 +381,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         overlayBatch.begin()
         font.data.setScale(0.9f)
         font.color = Color.WHITE
-        font.draw(overlayBatch, "EXPLORE  •  DRAG RIGHT SIDE TO ROTATE CAMERA", 18f, h - 20f)
+        font.draw(overlayBatch, "EXPLORE  •  ${weatherLabel}", 18f, h - 20f)
         font.draw(overlayBatch, "JUMP", w * 0.835f, h * 0.2f + 5f)
         font.draw(overlayBatch, "RUN", w * 0.842f, h * 0.42f + 5f)
         font.draw(overlayBatch, "USE", w * 0.842f, h * 0.64f + 5f)
@@ -405,6 +410,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (disposed) return
         disposed = true
         saveProgress()
+        audioManager.dispose()
         modelBatch.dispose()
         actorModels.forEach(Model::dispose)
         actorModels.clear()
