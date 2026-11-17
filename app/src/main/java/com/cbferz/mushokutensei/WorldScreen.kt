@@ -71,7 +71,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var pulseTime = 0f
     private var spellCooldown = 0f
     private var autosave = 0f
-    private var dayClock = 0f
+    private var dayClock = saved.dayClock
     private var notice = "Welcome to Aether Valley"
     private var noticeTime = 5f
     private var questVisible = true
