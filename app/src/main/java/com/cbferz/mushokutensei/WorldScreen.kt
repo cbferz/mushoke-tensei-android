@@ -157,7 +157,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun createVillageActors() {
         val builder = ModelBuilder()
-        val usage = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
         val guideBody = builder.createBox(0.7f, 1.1f, 0.45f,
             Material(ColorAttribute.createDiffuse(Color(0.68f, 0.48f, 0.24f, 1f))), usage)
         val guideHead = builder.createSphere(0.42f, 0.42f, 0.42f, 12, 12,
@@ -226,7 +226,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         spellModel = ModelBuilder().createSphere(
             1.1f, 1.1f, 1.1f, 16, 16,
             Material(ColorAttribute.createDiffuse(Color(0.25f, 0.78f, 1f, 0.55f))),
-            VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+            VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
         )
         spellInstance = ModelInstance(spellModel)
     }
@@ -247,7 +247,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun createPlayer() {
         val builder = ModelBuilder()
-        val attributes = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        val attributes = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
         val robe = builder.createBox(0.72f, 1.12f, 0.42f,
             Material(ColorAttribute.createDiffuse(Color(0.18f, 0.27f, 0.62f, 1f))), attributes)
         val head = builder.createBox(0.4f, 0.4f, 0.4f,
@@ -431,7 +431,7 @@ private class ChunkWorld {
 
     init {
         val builder = ModelBuilder()
-        val usage = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
         fun box(width: Float, height: Float, depth: Float, color: Color): Model =
             builder.createBox(width, height, depth, Material(ColorAttribute.createDiffuse(color)), usage)
         models += box(1f, 1f, 1f, Color(0.25f, 0.43f, 0.24f, 1f))
