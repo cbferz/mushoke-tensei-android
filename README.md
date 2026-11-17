@@ -22,4 +22,4 @@ Push to `main` to build a debug APK. Download it from the workflow run's **Artif
 
 ## Current scope
 
-This commit establishes the Android/Kotlin/libGDX 3D runtime, landscape activity, project configuration, and CI pipeline. World streaming, camera controls, UI, progression, and save systems are implemented in subsequent milestones.
+The project now includes a third-person 3D exploration prototype, procedural local chunks, orbit camera controls, pinch zoom, and a start menu. Character locomotion, interactions, progression, and save systems are implemented in subsequent milestones.
