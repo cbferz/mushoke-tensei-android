@@ -18,6 +18,7 @@ import com.badlogic.gdx.graphics.g3d.ModelInstance
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.Vector3
 import java.util.Random
@@ -25,70 +26,85 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
-/**
- * Third-person exploration scene. World chunks are generated deterministically
- * around the player and discarded when they leave the configured view radius.
- */
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val modelBatch = ModelBatch()
     private val environment = Environment()
-    private val camera = PerspectiveCamera(
-        GameConfig.CAMERA_FIELD_OF_VIEW_DEGREES,
-        Gdx.graphics.width.toFloat(),
-        Gdx.graphics.height.toFloat()
-    )
+    private val camera = PerspectiveCamera(GameConfig.CAMERA_FIELD_OF_VIEW_DEGREES, 1f, 1f)
     private val world = ChunkWorld()
-    private val playerPosition = Vector3(0f, 0f, 0f)
+    private val playerPosition = Vector3()
     private val playerModels = mutableListOf<Model>()
     private val playerInstances = mutableListOf<ModelInstance>()
     private val overlayBatch = SpriteBatch()
+    private val shapes = ShapeRenderer()
     private val font = BitmapFont()
+    private val joystickCenter = Vector2()
+    private val joystickVector = Vector2()
+    private val joystickRadius = 78f
+    private val activePointers = mutableMapOf<Int, Vector2>()
+    private var joystickPointer = -1
+    private var cameraPointer = -1
     private var yaw = 35f
     private var pitch = 18f
     private var cameraDistance = GameConfig.CAMERA_FOLLOW_DISTANCE
-    private var lastTouchX = 0f
-    private var lastTouchY = 0f
-    private var dragging = false
-    private val touchPoints = mutableMapOf<Int, Vector2>()
+    private var lastCameraX = 0f
+    private var lastCameraY = 0f
+    private var sprinting = false
+    private var jumpRequested = false
+    private var verticalVelocity = 0f
+    private var grounded = true
+    private var statusMessage = "Explore the valley"
+    private var messageTimer = 3f
     private var disposed = false
 
     private val input = object : InputAdapter() {
         override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
-            touchPoints[pointer] = Vector2(screenX.toFloat(), screenY.toFloat())
-            lastTouchX = screenX.toFloat()
-            lastTouchY = screenY.toFloat()
-            dragging = true
-            return true
-        }
-
-        override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
-            touchPoints.remove(pointer)
-            dragging = touchPoints.isNotEmpty()
-            return true
-        }
-
-        override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
-            if (touchPoints.size >= 2) {
-                val points = touchPoints.values.toList()
-                val before = points[0].dst(points[1])
-                touchPoints[pointer]?.set(screenX.toFloat(), screenY.toFloat())
-                val afterPoints = touchPoints.values.toList()
-                val after = afterPoints[0].dst(afterPoints[1])
-                cameraDistance = (cameraDistance + (before - after) * 0.018f).coerceIn(3.5f, 11f)
-            } else if (dragging) {
-                val dx = screenX - lastTouchX
-                val dy = screenY - lastTouchY
-                yaw = (yaw - dx * 0.28f) % 360f
-                pitch = (pitch + dy * 0.18f).coerceIn(8f, 55f)
-                lastTouchX = screenX.toFloat()
-                lastTouchY = screenY.toFloat()
-                touchPoints[pointer]?.set(screenX.toFloat(), screenY.toFloat())
+            val x = screenX.toFloat()
+            val y = Gdx.graphics.height - screenY.toFloat()
+            activePointers[pointer] = Vector2(x, y)
+            if (x < Gdx.graphics.width * 0.42f && y < Gdx.graphics.height * 0.58f && joystickPointer == -1) {
+                joystickPointer = pointer
+                joystickCenter.set(Gdx.graphics.width * 0.14f, Gdx.graphics.height * 0.19f)
+                updateJoystick(x, y)
+            } else if (x > Gdx.graphics.width * 0.58f) {
+                if (isInside(x, y, 0.86f, 0.2f)) {
+                    jumpRequested = true
+                } else if (isInside(x, y, 0.86f, 0.42f)) {
+                    sprinting = true
+                } else if (isInside(x, y, 0.86f, 0.64f)) {
+                    statusMessage = world.interact(playerPosition)
+                    messageTimer = 3f
+                } else {
+                    cameraPointer = pointer
+                    lastCameraX = x
+                    lastCameraY = y
+                }
             }
             return true
         }
 
-        override fun scrolled(amountX: Float, amountY: Float): Boolean {
-            cameraDistance = (cameraDistance + amountY * 0.7f).coerceIn(3.5f, 11f)
+        override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+            val x = screenX.toFloat()
+            val y = Gdx.graphics.height - screenY.toFloat()
+            activePointers[pointer]?.set(x, y)
+            if (pointer == joystickPointer) {
+                updateJoystick(x, y)
+            } else if (pointer == cameraPointer) {
+                yaw = (yaw - (x - lastCameraX) * 0.25f) % 360f
+                pitch = (pitch + (y - lastCameraY) * 0.16f).coerceIn(9f, 54f)
+                lastCameraX = x
+                lastCameraY = y
+            }
+            return true
+        }
+
+        override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+            activePointers.remove(pointer)
+            if (pointer == joystickPointer) {
+                joystickPointer = -1
+                joystickVector.setZero()
+            }
+            if (pointer == cameraPointer) cameraPointer = -1
+            if (activePointers.isEmpty()) sprinting = false
             return true
         }
 
@@ -97,7 +113,19 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 game.returnToMenu()
                 return true
             }
+            if (keycode == Input.Keys.SPACE) jumpRequested = true
+            if (keycode == Input.Keys.SHIFT_LEFT || keycode == Input.Keys.SHIFT_RIGHT) sprinting = true
             return false
+        }
+
+        override fun keyUp(keycode: Int): Boolean {
+            if (keycode == Input.Keys.SHIFT_LEFT || keycode == Input.Keys.SHIFT_RIGHT) sprinting = false
+            return false
+        }
+
+        override fun scrolled(amountX: Float, amountY: Float): Boolean {
+            cameraDistance = (cameraDistance + amountY * 0.65f).coerceIn(3.5f, 11f)
+            return true
         }
     }
 
@@ -105,9 +133,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClearColor(0.48f, 0.68f, 0.82f, 1f)
         environment.set(ColorAttribute(ColorAttribute.AmbientLight, 0.72f, 0.74f, 0.78f, 1f))
-        environment.add(
-            DirectionalLight().set(0.9f, 0.86f, 0.78f, -1f, -0.8f, -0.25f)
-        )
+        environment.add(DirectionalLight().set(0.9f, 0.86f, 0.78f, -1f, -0.8f, -0.25f))
         createPlayer()
         world.updateAround(playerPosition)
         updateCamera(Gdx.graphics.width, Gdx.graphics.height)
@@ -116,24 +142,32 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun createPlayer() {
         val builder = ModelBuilder()
-        val attributes = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
-        val robe = builder.createBox(
-            0.72f, 1.12f, 0.42f,
-            Material(ColorAttribute.createDiffuse(Color(0.18f, 0.27f, 0.62f, 1f))),
-            attributes
-        )
-        val head = builder.createBox(
-            0.4f, 0.4f, 0.4f,
-            Material(ColorAttribute.createDiffuse(Color(0.82f, 0.68f, 0.55f, 1f))),
-            attributes
-        )
+        val attributes = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        val robe = builder.createBox(0.72f, 1.12f, 0.42f,
+            Material(ColorAttribute.createDiffuse(Color(0.18f, 0.27f, 0.62f, 1f))), attributes)
+        val head = builder.createBox(0.4f, 0.4f, 0.4f,
+            Material(ColorAttribute.createDiffuse(Color(0.82f, 0.68f, 0.55f, 1f))), attributes)
         playerModels += listOf(robe, head)
-        playerInstances += ModelInstance(robe).apply {
-            transform.setToTranslation(playerPosition.x, 0.78f, playerPosition.z)
-        }
-        playerInstances += ModelInstance(head).apply {
-            transform.setToTranslation(playerPosition.x, 1.55f, playerPosition.z)
-        }
+        playerInstances += ModelInstance(robe)
+        playerInstances += ModelInstance(head)
+        syncPlayerModels()
+    }
+
+    private fun syncPlayerModels() {
+        playerInstances[0].transform.setToTranslation(playerPosition.x, 0.78f + playerPosition.y, playerPosition.z)
+        playerInstances[1].transform.setToTranslation(playerPosition.x, 1.55f + playerPosition.y, playerPosition.z)
+    }
+
+    private fun updateJoystick(x: Float, y: Float) {
+        joystickVector.set(x - joystickCenter.x, y - joystickCenter.y)
+        if (joystickVector.len2() > joystickRadius * joystickRadius) joystickVector.setLength(joystickRadius)
+        joystickVector.scl(1f / joystickRadius)
+    }
+
+    private fun isInside(x: Float, y: Float, nx: Float, ny: Float): Boolean {
+        val dx = x - Gdx.graphics.width * nx
+        val dy = y - Gdx.graphics.height * ny
+        return dx * dx + dy * dy < 68f * 68f
     }
 
     private fun updateCamera(width: Int, height: Int) {
@@ -142,46 +176,109 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         camera.viewportHeight = height.toFloat()
         camera.near = GameConfig.CAMERA_NEAR_PLANE
         camera.far = GameConfig.CAMERA_FAR_PLANE
-        val yawRadians = Math.toRadians(yaw.toDouble()).toFloat()
-        val pitchRadians = Math.toRadians(pitch.toDouble()).toFloat()
-        val horizontal = cameraDistance * cos(pitchRadians)
-        camera.position.set(
-            playerPosition.x + sin(yawRadians) * horizontal,
-            playerPosition.y + 1.25f + sin(pitchRadians) * cameraDistance,
-            playerPosition.z + cos(yawRadians) * horizontal
-        )
+        val yr = Math.toRadians(yaw.toDouble()).toFloat()
+        val pr = Math.toRadians(pitch.toDouble()).toFloat()
+        val horizontal = cameraDistance * cos(pr)
+        camera.position.set(playerPosition.x + sin(yr) * horizontal,
+            playerPosition.y + 1.25f + sin(pr) * cameraDistance,
+            playerPosition.z + cos(yr) * horizontal)
         camera.lookAt(playerPosition.x, playerPosition.y + 0.95f, playerPosition.z)
         camera.up.set(Vector3.Y)
         camera.update()
     }
 
-    override fun render(delta: Float) {
-        val safeDelta = delta.coerceAtMost(GameConfig.MAX_DELTA_SECONDS)
-        // The fixed-step accumulator is introduced with character movement in milestone 5.
-        if (safeDelta < 0f) return
+    private fun updateMovement(delta: Float) {
+        val forwardInput = -joystickVector.y
+        val strafeInput = joystickVector.x
+        var forward = forwardInput
+        var strafe = strafeInput
+        if (Gdx.input.isKeyPressed(Input.Keys.W) || Gdx.input.isKeyPressed(Input.Keys.UP)) forward += 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.S) || Gdx.input.isKeyPressed(Input.Keys.DOWN)) forward -= 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.D) || Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafe += 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.A) || Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafe -= 1f
 
+        val inputVector = Vector2(strafe, forward)
+        if (inputVector.len2() > 1f) inputVector.nor()
+        val yr = Math.toRadians(yaw.toDouble()).toFloat()
+        val forwardX = -sin(yr)
+        val forwardZ = -cos(yr)
+        val rightX = cos(yr)
+        val rightZ = -sin(yr)
+        val speed = if (sprinting || Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT))
+            GameConfig.PLAYER_RUN_SPEED else GameConfig.PLAYER_WALK_SPEED
+        val dx = (rightX * inputVector.x + forwardX * inputVector.y) * speed * delta
+        val dz = (rightZ * inputVector.x + forwardZ * inputVector.y) * speed * delta
+        val nextX = playerPosition.x + dx
+        val nextZ = playerPosition.z + dz
+        if (!world.collides(nextX, playerPosition.z, 0.42f)) playerPosition.x = nextX
+        if (!world.collides(playerPosition.x, nextZ, 0.42f)) playerPosition.z = nextZ
+
+        if (jumpRequested && grounded) {
+            verticalVelocity = 5.2f
+            grounded = false
+        }
+        jumpRequested = false
+        if (!grounded) {
+            verticalVelocity -= 13f * delta
+            playerPosition.y += verticalVelocity * delta
+            if (playerPosition.y <= 0f) {
+                playerPosition.y = 0f
+                verticalVelocity = 0f
+                grounded = true
+            }
+        }
+        world.updateAround(playerPosition)
+        syncPlayerModels()
+    }
+
+    override fun render(delta: Float) {
+        val safeDelta = delta.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
+        updateMovement(safeDelta)
+        if (messageTimer > 0f) messageTimer -= safeDelta
+        updateCamera(Gdx.graphics.width, Gdx.graphics.height)
         Gdx.gl.glViewport(0, 0, Gdx.graphics.width, Gdx.graphics.height)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-        updateCamera(Gdx.graphics.width, Gdx.graphics.height)
-
         modelBatch.begin(camera)
         world.render(modelBatch, environment)
         playerInstances.forEach { modelBatch.render(it, environment) }
         modelBatch.end()
+        drawHud()
+    }
 
-        overlayBatch.projectionMatrix.setToOrtho2D(
-            0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat()
-        )
+    private fun drawHud() {
+        val w = Gdx.graphics.width.toFloat()
+        val h = Gdx.graphics.height.toFloat()
+        shapes.projectionMatrix.setToOrtho2D(0f, 0f, w, h)
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        shapes.color = Color(0.04f, 0.07f, 0.1f, 0.55f)
+        shapes.circle(w * 0.14f, h * 0.19f, joystickRadius + 12f)
+        shapes.color = Color(0.35f, 0.56f, 0.62f, 0.72f)
+        shapes.circle(w * 0.14f + joystickVector.x * joystickRadius,
+            h * 0.19f + joystickVector.y * joystickRadius, 29f)
+        drawActionCircle(w * 0.86f, h * 0.2f)
+        drawActionCircle(w * 0.86f, h * 0.42f)
+        drawActionCircle(w * 0.86f, h * 0.64f)
+        shapes.end()
+
+        overlayBatch.projectionMatrix.setToOrtho2D(0f, 0f, w, h)
         overlayBatch.begin()
         font.data.setScale(0.9f)
         font.color = Color.WHITE
-        font.draw(overlayBatch, "DRAG TO ORBIT - PINCH TO ZOOM", 18f, Gdx.graphics.height - 20f)
+        font.draw(overlayBatch, "EXPLORE  •  DRAG RIGHT SIDE TO ROTATE CAMERA", 18f, h - 20f)
+        font.draw(overlayBatch, "JUMP", w * 0.835f, h * 0.2f + 5f)
+        font.draw(overlayBatch, "RUN", w * 0.842f, h * 0.42f + 5f)
+        font.draw(overlayBatch, "USE", w * 0.842f, h * 0.64f + 5f)
+        if (messageTimer > 0f) font.draw(overlayBatch, statusMessage, w * 0.38f, h * 0.13f)
         font.draw(overlayBatch, "ESC / BACK - MENU", 18f, 28f)
         overlayBatch.end()
     }
 
-    override fun resize(width: Int, height: Int) = updateCamera(width, height)
+    private fun drawActionCircle(x: Float, y: Float) {
+        shapes.color = Color(0.12f, 0.23f, 0.31f, 0.82f)
+        shapes.circle(x, y, 52f)
+    }
 
+    override fun resize(width: Int, height: Int) = updateCamera(width, height)
     override fun hide() = dispose()
 
     override fun dispose() {
@@ -193,13 +290,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         playerModels.clear()
         playerInstances.clear()
         overlayBatch.dispose()
+        shapes.dispose()
         font.dispose()
     }
 }
 
 private class ChunkWorld {
-    private data class Chunk(val instances: MutableList<ModelInstance>)
-
+    private data class Chunk(val instances: MutableList<ModelInstance>, val obstacles: MutableList<Pair<Vector2, Float>>)
     private val chunks = mutableMapOf<Long, Chunk>()
     private val models = mutableListOf<Model>()
     private val chunkSize = GameConfig.WORLD_CHUNK_SIZE
@@ -209,71 +306,70 @@ private class ChunkWorld {
         val builder = ModelBuilder()
         val usage = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
         fun box(width: Float, height: Float, depth: Float, color: Color): Model =
-            builder.createBox(
-                width, height, depth,
-                Material(ColorAttribute.createDiffuse(color)),
-                usage
-            )
-
-        models += box(1f, 1f, 1f, Color(0.25f, 0.43f, 0.24f, 1f)) // ground
-        models += box(0.42f, 1.65f, 0.42f, Color(0.32f, 0.19f, 0.11f, 1f)) // trunk
-        models += box(1.65f, 1.8f, 1.65f, Color(0.13f, 0.36f, 0.19f, 1f)) // canopy
-        models += box(0.9f, 0.72f, 0.8f, Color(0.38f, 0.4f, 0.42f, 1f)) // rock
+            builder.createBox(width, height, depth, Material(ColorAttribute.createDiffuse(color)), usage)
+        models += box(1f, 1f, 1f, Color(0.25f, 0.43f, 0.24f, 1f))
+        models += box(0.42f, 1.65f, 0.42f, Color(0.32f, 0.19f, 0.11f, 1f))
+        models += box(1.65f, 1.8f, 1.65f, Color(0.13f, 0.36f, 0.19f, 1f))
+        models += box(0.9f, 0.72f, 0.8f, Color(0.38f, 0.4f, 0.42f, 1f))
     }
 
     fun updateAround(position: Vector3) {
-        val centerX = floor(position.x / chunkSize).toInt()
-        val centerZ = floor(position.z / chunkSize).toInt()
+        val cx = floor(position.x / chunkSize).toInt()
+        val cz = floor(position.z / chunkSize).toInt()
         val required = mutableSetOf<Long>()
-
-        for (x in centerX - viewDistance..centerX + viewDistance) {
-            for (z in centerZ - viewDistance..centerZ + viewDistance) {
-                val key = key(x, z)
-                required += key
-                if (key !in chunks) chunks[key] = createChunk(x, z)
-            }
+        for (x in cx - viewDistance..cx + viewDistance) for (z in cz - viewDistance..cz + viewDistance) {
+            val k = key(x, z)
+            required += k
+            if (k !in chunks) chunks[k] = createChunk(x, z)
         }
-        val iterator = chunks.keys.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next() !in required) iterator.remove()
-        }
+        chunks.keys.retainAll(required)
     }
 
-    private fun createChunk(chunkX: Int, chunkZ: Int): Chunk {
+    private fun createChunk(cx: Int, cz: Int): Chunk {
         val instances = mutableListOf<ModelInstance>()
-        val originX = chunkX * chunkSize
-        val originZ = chunkZ * chunkSize
-        val ground = ModelInstance(models[0]).apply {
+        val obstacles = mutableListOf<Pair<Vector2, Float>>()
+        val ox = cx * chunkSize
+        val oz = cz * chunkSize
+        instances += ModelInstance(models[0]).apply {
             transform.setToScaling(chunkSize, 0.2f, chunkSize)
-            transform.setTranslation(originX + chunkSize / 2f, -0.1f, originZ + chunkSize / 2f)
+            transform.setTranslation(ox + chunkSize / 2f, -0.1f, oz + chunkSize / 2f)
         }
-        instances += ground
-
-        val seed = (chunkX.toLong() * 73428767L) xor (chunkZ.toLong() * 912931L)
-        val random = Random(seed)
+        val random = Random((cx.toLong() * 73428767L) xor (cz.toLong() * 912931L))
         repeat(11) {
-            val x = originX + 2f + random.nextFloat() * (chunkSize - 4f)
-            val z = originZ + 2f + random.nextFloat() * (chunkSize - 4f)
+            val x = ox + 2f + random.nextFloat() * (chunkSize - 4f)
+            val z = oz + 2f + random.nextFloat() * (chunkSize - 4f)
             if (random.nextFloat() < 0.72f) {
-                instances += ModelInstance(models[1]).apply {
-                    transform.setToTranslation(x, 0.82f, z)
-                }
-                instances += ModelInstance(models[2]).apply {
-                    transform.setToTranslation(x, 2.35f, z)
-                }
+                instances += ModelInstance(models[1]).apply { transform.setToTranslation(x, 0.82f, z) }
+                instances += ModelInstance(models[2]).apply { transform.setToTranslation(x, 2.35f, z) }
+                obstacles += Vector2(x, z) to 0.9f
             } else {
-                instances += ModelInstance(models[3]).apply {
-                    transform.setToTranslation(x, 0.35f, z)
-                }
+                instances += ModelInstance(models[3]).apply { transform.setToTranslation(x, 0.35f, z) }
+                obstacles += Vector2(x, z) to 0.65f
             }
         }
-        return Chunk(instances)
+        return Chunk(instances, obstacles)
+    }
+
+    fun collides(x: Float, z: Float, radius: Float): Boolean {
+        for (chunk in chunks.values) for ((center, obstacleRadius) in chunk.obstacles) {
+            val dx = x - center.x
+            val dz = z - center.y
+            val combined = radius + obstacleRadius
+            if (dx * dx + dz * dz < combined * combined) return true
+        }
+        return false
+    }
+
+    fun interact(position: Vector3): String {
+        var nearest = Float.MAX_VALUE
+        for (chunk in chunks.values) for ((center, _) in chunk.obstacles) {
+            nearest = minOf(nearest, Vector2(position.x, position.z).dst2(center))
+        }
+        return if (nearest < 16f) "You found a quiet place to explore." else "Nothing to interact with nearby."
     }
 
     fun render(batch: ModelBatch, environment: Environment) {
-        chunks.values.forEach { chunk ->
-            chunk.instances.forEach { batch.render(it, environment) }
-        }
+        chunks.values.forEach { chunk -> chunk.instances.forEach { batch.render(it, environment) } }
     }
 
     fun dispose() {
@@ -282,6 +378,5 @@ private class ChunkWorld {
         models.clear()
     }
 
-    private fun key(x: Int, z: Int): Long =
-        (x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
+    private fun key(x: Int, z: Int): Long = (x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
 }
