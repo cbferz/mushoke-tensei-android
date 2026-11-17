@@ -26,496 +26,391 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
+/** Offline third-person fantasy RPG. Geometry is generated locally at startup. */
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
-    private val modelBatch = ModelBatch()
-    private val environment = Environment()
-    private val environmentCycle = EnvironmentCycle(environment)
-    private val audioManager = AudioManager()
-    private var weatherLabel = "CLEAR"
-    private val camera = PerspectiveCamera(GameConfig.CAMERA_FIELD_OF_VIEW_DEGREES, 1f, 1f)
-    private val world = ChunkWorld()
-    private val savedData = LocalSave.load()
-    private val playerPosition = Vector3(savedData.playerX, 0f, savedData.playerZ)
-    private val playerModels = mutableListOf<Model>()
-    private val playerInstances = mutableListOf<ModelInstance>()
-    private val overlayBatch = SpriteBatch()
+    private val models = ModelBatch()
+    private val env = Environment()
+    private val sun = DirectionalLight()
+    private val camera = PerspectiveCamera(67f, 1f, 1f)
+    private val builder = ModelBuilder()
+    private val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
+    private val terrain = Terrain(builder, usage)
+    private val hud = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
-    private var mana = savedData.mana
-    private var collectedSeeds = savedData.collectedSeeds
-    private var questStage = savedData.questStage
-    private var autosaveTimer = 0f
-    private val actorModels = mutableListOf<Model>()
-    private val actorInstances = mutableListOf<ModelInstance>()
-    private val seedPositions = listOf(Vector2(4f, 2f), Vector2(10f, 5f), Vector2(-5f, 7f))
-    private val collectedSeedIds = mutableSetOf<Int>().apply { addAll(0 until savedData.collectedSeeds) }
-    private var spellCooldown = 0f
-    private var wardTime = 0f
-    private var spellModel: Model? = null
-    private var spellInstance: ModelInstance? = null
-    private var spellPulse = 0f
-    private val joystickCenter = Vector2()
-    private val joystickVector = Vector2()
-    private val joystickRadius = 78f
-    private val activePointers = mutableMapOf<Int, Vector2>()
-    private var joystickPointer = -1
-    private var cameraPointer = -1
-    private var sprintPointer = -1
+    private val saved = LocalSave.load()
+    private val player = Vector3(saved.playerX, 0f, saved.playerZ)
+    private val playerModels = mutableListOf<Model>()
+    private val playerParts = mutableListOf<ModelInstance>()
+    private val propsModels = mutableListOf<Model>()
+    private val props = mutableListOf<ModelInstance>()
+    private val crystals = listOf(Vector2(3f,-5f), Vector2(13f,2f), Vector2(-9f,8f), Vector2(-15f,-8f), Vector2(19f,-12f), Vector2(1f,17f))
+    private val collected = mutableSetOf<Int>().apply { addAll(0 until saved.collectedSeeds.coerceIn(0,6)) }
+    private var mana = saved.mana.coerceIn(0f,100f)
+    private var quest = saved.questStage.coerceIn(0,2)
+    private var health = 100f
+    private var potionCount = 3
+    private var xp = 0
+    private var level = 1
     private var yaw = 35f
     private var pitch = 18f
-    private var cameraDistance = GameConfig.CAMERA_FOLLOW_DISTANCE
-    private var lastCameraX = 0f
-    private var lastCameraY = 0f
-    private var sprinting = false
+    private var cameraDistance = 7f
+    private val stick = Vector2()
+    private val stickCenter = Vector2()
+    private val stickRadius = 72f
+    private var movePointer = -1
+    private var lookPointer = -1
+    private var runPointer = -1
+    private var lastX = 0f
+    private var lastY = 0f
+    private var running = false
     private var jumpRequested = false
-    private var verticalVelocity = 0f
     private var grounded = true
-    private var statusMessage = "Explore the valley"
-    private var messageTimer = 3f
+    private var verticalSpeed = 0f
+    private var wardTime = 0f
+    private var pulseTime = 0f
+    private var spellCooldown = 0f
+    private var autosave = 0f
+    private var dayClock = 0f
+    private var notice = "Welcome to Aether Valley"
+    private var noticeTime = 5f
+    private var questVisible = true
+    private var inventoryVisible = false
     private var disposed = false
+    private val activePointers = mutableSetOf<Int>()
 
     private val input = object : InputAdapter() {
-        override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
-            val x = screenX.toFloat()
-            val y = Gdx.graphics.height - screenY.toFloat()
-            activePointers[pointer] = Vector2(x, y)
-            if (x < Gdx.graphics.width * 0.42f && y < Gdx.graphics.height * 0.58f && joystickPointer == -1) {
-                joystickPointer = pointer
-                joystickCenter.set(Gdx.graphics.width * 0.14f, Gdx.graphics.height * 0.19f)
-                updateJoystick(x, y)
-            } else if (x > Gdx.graphics.width * 0.58f) {
-                if (isInside(x, y, 0.86f, 0.2f)) {
-                    jumpRequested = true
-                } else if (isInside(x, y, 0.86f, 0.42f)) {
-                    sprinting = true
-                    sprintPointer = pointer
-                } else if (isInside(x, y, 0.86f, 0.64f)) {
-                    handleInteraction()
-                } else if (isInside(x, y, 0.86f, 0.84f)) {
-                    castWard()
-                } else {
-                    cameraPointer = pointer
-                    lastCameraX = x
-                    lastCameraY = y
+        override fun touchDown(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
+            val x = sx.toFloat()
+            val y = Gdx.graphics.height - sy.toFloat()
+            activePointers.add(pointer)
+            val w = Gdx.graphics.width.toFloat()
+            val h = Gdx.graphics.height.toFloat()
+            if (x < w * .42f && y < h * .58f && movePointer == -1) {
+                movePointer = pointer
+                stickCenter.set(w * .14f, h * .18f)
+                updateStick(x,y)
+            } else if (x > w * .56f) {
+                when {
+                    hit(x,y,.87f,.18f) -> jumpRequested = true
+                    hit(x,y,.87f,.39f) -> { running = true; runPointer = pointer }
+                    hit(x,y,.87f,.60f) -> interact()
+                    hit(x,y,.87f,.81f) -> castWard()
+                    hit(x,y,.72f,.81f) -> castPulse()
+                    hit(x,y,.57f,.81f) -> usePotion()
+                    hit(x,y,.96f,.94f) -> questVisible = !questVisible
+                    else -> { lookPointer = pointer; lastX=x; lastY=y }
                 }
+            } else if (x < w*.25f && y < h*.22f) inventoryVisible = !inventoryVisible
+            return true
+        }
+        override fun touchDragged(sx:Int, sy:Int, pointer:Int):Boolean {
+            val x=sx.toFloat(); val y=Gdx.graphics.height-sy.toFloat()
+            if(pointer==movePointer) updateStick(x,y)
+            if(pointer==lookPointer) {
+                yaw=(yaw-(x-lastX)*.24f)%360f
+                pitch=(pitch+(y-lastY)*.15f).coerceIn(10f,48f)
+                lastX=x; lastY=y
             }
             return true
         }
-
-        override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
-            val x = screenX.toFloat()
-            val y = Gdx.graphics.height - screenY.toFloat()
-            activePointers[pointer]?.set(x, y)
-            if (pointer == joystickPointer) {
-                updateJoystick(x, y)
-            } else if (pointer == cameraPointer) {
-                yaw = (yaw - (x - lastCameraX) * 0.25f) % 360f
-                pitch = (pitch + (y - lastCameraY) * 0.16f).coerceIn(9f, 54f)
-                lastCameraX = x
-                lastCameraY = y
-            }
-            return true
-        }
-
-        override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+        override fun touchUp(sx:Int,sy:Int,pointer:Int,button:Int):Boolean {
             activePointers.remove(pointer)
-            if (pointer == joystickPointer) {
-                joystickPointer = -1
-                joystickVector.setZero()
-            }
-            if (pointer == cameraPointer) cameraPointer = -1
-            if (pointer == sprintPointer) {
-                sprintPointer = -1
-                sprinting = false
-            }
-            if (activePointers.isEmpty()) sprinting = false
+            if(pointer==movePointer){movePointer=-1;stick.setZero()}
+            if(pointer==lookPointer) lookPointer=-1
+            if(pointer==runPointer){runPointer=-1;running=false}
+            if(activePointers.isEmpty()) running=false
             return true
         }
-
-        override fun keyDown(keycode: Int): Boolean {
-            if (keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
-                game.returnToMenu()
-                return true
+        override fun keyDown(key:Int):Boolean {
+            when(key) {
+                Input.Keys.ESCAPE,Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
+                Input.Keys.SPACE -> jumpRequested=true
+                Input.Keys.SHIFT_LEFT,Input.Keys.SHIFT_RIGHT -> running=true
+                Input.Keys.E -> interact()
+                Input.Keys.Q -> castWard()
+                Input.Keys.F -> castPulse()
+                Input.Keys.I -> inventoryVisible=!inventoryVisible
+                Input.Keys.J -> questVisible=!questVisible
             }
-            if (keycode == Input.Keys.SPACE) jumpRequested = true
-            if (keycode == Input.Keys.SHIFT_LEFT || keycode == Input.Keys.SHIFT_RIGHT) sprinting = true
             return false
         }
-
-        override fun keyUp(keycode: Int): Boolean {
-            if (keycode == Input.Keys.SHIFT_LEFT || keycode == Input.Keys.SHIFT_RIGHT) sprinting = false
+        override fun keyUp(key:Int):Boolean {
+            if(key==Input.Keys.SHIFT_LEFT || key==Input.Keys.SHIFT_RIGHT) running=false
             return false
         }
-
-        override fun scrolled(amountX: Float, amountY: Float): Boolean {
-            cameraDistance = (cameraDistance + amountY * 0.65f).coerceIn(3.5f, 11f)
-            return true
+        override fun scrolled(x:Float,y:Float):Boolean {
+            cameraDistance=(cameraDistance+y*.6f).coerceIn(4f,11f); return true
         }
     }
 
     override fun show() {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-        audioManager.startAmbient()
-        weatherLabel = environmentCycle.weatherLabel()
-        createPlayer()
-        world.updateAround(playerPosition)
-        updateCamera(Gdx.graphics.width, Gdx.graphics.height)
-        Gdx.input.inputProcessor = input
+        env.set(ColorAttribute(ColorAttribute.AmbientLight,Color(.5f,.56f,.64f,1f)))
+        env.add(sun.set(1f,.92f,.78f,-.5f,-.8f,-.25f))
+        buildPlayer()
+        buildVillage()
+        terrain.update(player)
+        Gdx.input.inputProcessor=input
+        resize(Gdx.graphics.width,Gdx.graphics.height)
     }
 
-    private fun createVillageActors() {
-        val builder = ModelBuilder()
-        val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
-        val guideBody = builder.createBox(0.7f, 1.1f, 0.45f,
-            Material(ColorAttribute.createDiffuse(Color(0.68f, 0.48f, 0.24f, 1f))), usage)
-        val guideHead = builder.createSphere(0.42f, 0.42f, 0.42f, 12, 12,
-            Material(ColorAttribute.createDiffuse(Color(0.78f, 0.63f, 0.48f, 1f))), usage)
-        val seed = builder.createSphere(0.38f, 0.38f, 0.38f, 12, 12,
-            Material(ColorAttribute.createDiffuse(Color(0.35f, 0.85f, 0.95f, 1f))), usage)
-        actorModels += listOf(guideBody, guideHead, seed)
-        actorInstances += ModelInstance(guideBody).apply { transform.setToTranslation(6f, 0.75f, 0f) }
-        actorInstances += ModelInstance(guideHead).apply { transform.setToTranslation(6f, 1.52f, 0f) }
-        seedPositions.forEachIndexed { index, pos ->
-            if (index >= collectedSeeds) {
-                actorInstances += ModelInstance(seed).apply {
-                    transform.setToTranslation(pos.x, 0.45f, pos.y)
-                }
-            }
+    private fun makeBox(w:Float,h:Float,d:Float,c:Color):Model =
+        builder.createBox(w,h,d,Material(ColorAttribute.createDiffuse(c)),usage)
+    private fun makeSphere(s:Float,c:Color):Model =
+        builder.createSphere(s,s,s,14,14,Material(ColorAttribute.createDiffuse(c)),usage)
+
+    private fun buildPlayer() {
+        val body=makeBox(.72f,1.12f,.42f,Color(.16f,.24f,.52f,1f))
+        val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
+        val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
+        val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
+        playerModels.addAll(listOf(body,head,cape,arm))
+        playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
+        playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
+        syncPlayer()
+    }
+
+    private fun buildVillage() {
+        val guide=makeBox(.65f,1.05f,.42f,Color(.64f,.43f,.22f,1f))
+        val guideHead=makeSphere(.38f,Color(.82f,.68f,.52f,1f))
+        val wall=makeBox(4f,2.6f,3.5f,Color(.58f,.43f,.31f,1f))
+        val roof=makeBox(4.6f,.35f,4.1f,Color(.25f,.16f,.18f,1f))
+        val shrine=makeBox(1.6f,2.2f,1.2f,Color(.28f,.38f,.52f,1f))
+        val crystal=makeSphere(.38f,Color(.25f,.86f,1f,1f))
+        val lantern=makeSphere(.18f,Color(1f,.72f,.28f,1f))
+        propsModels.addAll(listOf(guide,guideHead,wall,roof,shrine,crystal,lantern))
+        props.add(ModelInstance(wall).apply{transform.setToTranslation(8f,1.3f,8f)})
+        props.add(ModelInstance(roof).apply{transform.setToTranslation(8f,2.85f,8f)})
+        props.add(ModelInstance(wall).apply{transform.setToTranslation(-8f,1.3f,10f)})
+        props.add(ModelInstance(roof).apply{transform.setToTranslation(-8f,2.85f,10f)})
+        props.add(ModelInstance(shrine).apply{transform.setToTranslation(0f,1.1f,-11f)})
+        props.add(ModelInstance(guide).apply{transform.setToTranslation(5f,.7f,1f)})
+        props.add(ModelInstance(guideHead).apply{transform.setToTranslation(5f,1.43f,1f)})
+        repeat(4){i->props.add(ModelInstance(lantern).apply{transform.setToTranslation(6f+i*1.25f,1.6f,5f)})}
+        rebuildCrystals()
+    }
+
+    private fun rebuildCrystals() {
+        while(props.size>11) props.removeAt(props.lastIndex)
+        val crystal=propsModels.getOrNull(5) ?: return
+        crystals.forEachIndexed { i,p ->
+            if(i !in collected) props.add(ModelInstance(crystal).apply{
+                transform.setToTranslation(p.x,.48f+(i%2)*.2f,p.y)
+            })
         }
     }
 
-    private fun handleInteraction() {
-        val guideDistance = Vector2(playerPosition.x, playerPosition.z).dst2(6f, 0f)
-        if (guideDistance < 12.25f) {
-            if (questStage == 0) {
-                questStage = 1
-                statusMessage = "Guide: Find the three Aether Seeds in the valley."
-            } else if (collectedSeeds >= 3) {
-                questStage = 2
-                statusMessage = "Quest complete! The guide thanks you."
-            } else {
-                statusMessage = "Guide: The valley holds ${3 - collectedSeeds} more Aether Seeds."
-            }
-            messageTimer = 4f
-            saveProgress()
-            return
-        }
-        val player2 = Vector2(playerPosition.x, playerPosition.z)
-        val nearest = seedPositions.indices
-            .filter { it !in collectedSeedIds }
-            .minByOrNull { player2.dst2(seedPositions[it]) }
-        if (nearest != null && player2.dst2(seedPositions[nearest]) < 9f) {
-            collectedSeedIds += nearest
-            collectedSeeds = collectedSeedIds.size.coerceAtMost(3)
-            statusMessage = "Aether Seed collected ($collectedSeeds/3)."
-            messageTimer = 3f
-            rebuildSeedActors()
-            saveProgress()
-        } else {
-            statusMessage = "Nothing to interact with nearby."
-            messageTimer = 2f
-        }
+    private fun syncPlayer() {
+        if(playerParts.size<4)return
+        playerParts[0].transform.setToTranslation(player.x,.76f+player.y,player.z)
+        playerParts[1].transform.setToTranslation(player.x,1.55f+player.y,player.z)
+        playerParts[2].transform.setToTranslation(player.x,.9f+player.y,player.z+.27f)
+        playerParts[3].transform.setToTranslation(player.x+.48f,.86f+player.y,player.z)
     }
 
-    private fun rebuildSeedActors() {
-        while (actorInstances.size > 2) actorInstances.removeAt(actorInstances.lastIndex)
-        seedPositions.forEachIndexed { index, pos ->
-            if (index !in collectedSeedIds) actorInstances += ModelInstance(actorModels[2]).apply {
-                transform.setToTranslation(pos.x, 0.45f, pos.y)
-            }
+    private fun updateStick(x:Float,y:Float) {
+        stick.set(x-stickCenter.x,y-stickCenter.y)
+        if(stick.len2()>stickRadius*stickRadius)stick.setLength(stickRadius)
+        stick.scl(1f/stickRadius)
+    }
+    private fun hit(x:Float,y:Float,nx:Float,ny:Float):Boolean {
+        val dx=x-Gdx.graphics.width*nx; val dy=y-Gdx.graphics.height*ny
+        return dx*dx+dy*dy<60f*60f
+    }
+
+    private fun updateCamera(w:Int,h:Int) {
+        if(w<=0||h<=0)return
+        camera.viewportWidth=w.toFloat(); camera.viewportHeight=h.toFloat()
+        camera.near=.1f; camera.far=180f
+        val yr=Math.toRadians(yaw.toDouble()).toFloat()
+        val pr=Math.toRadians(pitch.toDouble()).toFloat()
+        val horizontal=cameraDistance*cos(pr)
+        camera.position.set(player.x+sin(yr)*horizontal,
+            player.y+1.25f+sin(pr)*cameraDistance,player.z+cos(yr)*horizontal)
+        camera.lookAt(player.x,player.y+.95f,player.z)
+        camera.up.set(Vector3.Y); camera.update()
+    }
+
+    private fun move(dt:Float) {
+        var f=-stick.y; var s=stick.x
+        if(Gdx.input.isKeyPressed(Input.Keys.W)||Gdx.input.isKeyPressed(Input.Keys.UP))f+=1f
+        if(Gdx.input.isKeyPressed(Input.Keys.S)||Gdx.input.isKeyPressed(Input.Keys.DOWN))f-=1f
+        if(Gdx.input.isKeyPressed(Input.Keys.D)||Gdx.input.isKeyPressed(Input.Keys.RIGHT))s+=1f
+        if(Gdx.input.isKeyPressed(Input.Keys.A)||Gdx.input.isKeyPressed(Input.Keys.LEFT))s-=1f
+        val v=Vector2(s,f); if(v.len2()>1f)v.nor()
+        val a=Math.toRadians(yaw.toDouble()).toFloat()
+        val speed=if(running)5.5f else 3.25f
+        val dx=(cos(a)*v.x-sin(a)*v.y)*speed*dt
+        val dz=(-sin(a)*v.x-cos(a)*v.y)*speed*dt
+        val nx=player.x+dx; val nz=player.z+dz
+        if(!terrain.blocked(nx,player.z,.42f))player.x=nx
+        if(!terrain.blocked(player.x,nz,.42f))player.z=nz
+        if(jumpRequested&&grounded){verticalSpeed=5.1f;grounded=false}
+        jumpRequested=false
+        if(!grounded){
+            verticalSpeed-=13f*dt;player.y+=verticalSpeed*dt
+            if(player.y<=0f){player.y=0f;verticalSpeed=0f;grounded=true}
         }
+        terrain.update(player);syncPlayer()
     }
 
-    private fun saveProgress() {
-        LocalSave.store(SaveData(playerPosition.x, playerPosition.z, mana, collectedSeeds, questStage))
-    }
-
-    private fun createMagicVisual() {
-        spellModel = ModelBuilder().createSphere(
-            1.1f, 1.1f, 1.1f, 16, 16,
-            Material(ColorAttribute.createDiffuse(Color(0.25f, 0.78f, 1f, 0.55f))),
-            VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
-        )
-        spellInstance = ModelInstance(spellModel)
+    private fun interact() {
+        val p=Vector2(player.x,player.z)
+        if(p.dst2(5f,1f)<10f){
+            if(quest==0){quest=1;notify("Guide: Find six Aether Crystals and bring them to the shrine.")}
+            else if(collected.size>=6){quest=2;xp+=100;level=2;notify("Quest complete! The shrine is restored. +100 XP")}
+            else notify("Guide: "+(6-collected.size)+" crystals remain. Follow the blue glow.")
+            saveGame();return
+        }
+        if(p.dst2(0f,-11f)<12f){
+            if(quest==1&&collected.size>=6){quest=2;xp+=100;level=2;notify("The shrine awakens. Warm light fills the valley!")}
+            else notify("The shrine is quiet. Speak to the village guide.")
+            saveGame();return
+        }
+        val nearest=crystals.indices.filter{it !in collected}.minByOrNull{p.dst2(crystals[it])}
+        if(nearest!=null&&p.dst2(crystals[nearest])<8f){
+            collected.add(nearest);mana=(mana+12f).coerceAtMost(100f);xp+=15
+            notify("Aether Crystal collected: "+collected.size+"/6  •  +15 XP")
+            rebuildCrystals();saveGame()
+        }else notify("Nothing nearby. Explore the valley.")
     }
 
     private fun castWard() {
-        if (spellCooldown > 0f) {
-            statusMessage = "Magic is recovering."
-        } else if (mana < 25f) {
-            statusMessage = "Not enough mana."
-        } else {
-            mana -= 25f
-            spellCooldown = 2.2f
-            wardTime = 1.4f
-            statusMessage = "Aether ward activated."
+        if(spellCooldown>0f||mana<20f){notify(if(mana<20f)"Not enough mana." else "Aether is recharging.");return}
+        mana-=20f;spellCooldown=2.4f;wardTime=1.5f;notify("Aether Ward activated • protective barrier")
+    }
+    private fun castPulse() {
+        if(spellCooldown>0f||mana<30f){notify(if(mana<30f)"Not enough mana." else "Aether is recharging.");return}
+        mana-=30f;spellCooldown=2.8f;pulseTime=.9f
+        val p=Vector2(player.x,player.z);var count=0
+        crystals.indices.filter{it !in collected}.forEach{i->
+            if(p.dst2(crystals[i])<36f){collected.add(i);count++}
         }
-        messageTimer = 2.5f
+        if(count>0){xp+=count*15;mana=(mana+count*4f).coerceAtMost(100f);rebuildCrystals();saveGame()}
+        notify(if(count>0)"Aether Pulse resonated with "+count+" crystal(s)." else "Aether Pulse released. The air shimmers.")
     }
-
-    private fun createPlayer() {
-        val builder = ModelBuilder()
-        val attributes = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
-        val robe = builder.createBox(0.72f, 1.12f, 0.42f,
-            Material(ColorAttribute.createDiffuse(Color(0.18f, 0.27f, 0.62f, 1f))), attributes)
-        val head = builder.createBox(0.4f, 0.4f, 0.4f,
-            Material(ColorAttribute.createDiffuse(Color(0.82f, 0.68f, 0.55f, 1f))), attributes)
-        playerModels += listOf(robe, head)
-        playerInstances += ModelInstance(robe)
-        playerInstances += ModelInstance(head)
-        syncPlayerModels()
+    private fun usePotion() {
+        if(potionCount<=0){notify("No restoration potions left.");return}
+        if(health>=100f){notify("Health is already full.");return}
+        potionCount--;health=(health+35f).coerceAtMost(100f);notify("Restoration potion used.")
     }
-
-    private fun syncPlayerModels() {
-        playerInstances[0].transform.setToTranslation(playerPosition.x, 0.78f + playerPosition.y, playerPosition.z)
-        playerInstances[1].transform.setToTranslation(playerPosition.x, 1.55f + playerPosition.y, playerPosition.z)
-    }
-
-    private fun updateJoystick(x: Float, y: Float) {
-        joystickVector.set(x - joystickCenter.x, y - joystickCenter.y)
-        if (joystickVector.len2() > joystickRadius * joystickRadius) joystickVector.setLength(joystickRadius)
-        joystickVector.scl(1f / joystickRadius)
-    }
-
-    private fun isInside(x: Float, y: Float, nx: Float, ny: Float): Boolean {
-        val dx = x - Gdx.graphics.width * nx
-        val dy = y - Gdx.graphics.height * ny
-        return dx * dx + dy * dy < 68f * 68f
-    }
-
-    private fun updateCamera(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        camera.viewportWidth = width.toFloat()
-        camera.viewportHeight = height.toFloat()
-        camera.near = GameConfig.CAMERA_NEAR_PLANE
-        camera.far = GameConfig.CAMERA_FAR_PLANE
-        val yr = Math.toRadians(yaw.toDouble()).toFloat()
-        val pr = Math.toRadians(pitch.toDouble()).toFloat()
-        val horizontal = cameraDistance * cos(pr)
-        camera.position.set(playerPosition.x + sin(yr) * horizontal,
-            playerPosition.y + 1.25f + sin(pr) * cameraDistance,
-            playerPosition.z + cos(yr) * horizontal)
-        camera.lookAt(playerPosition.x, playerPosition.y + 0.95f, playerPosition.z)
-        camera.up.set(Vector3.Y)
-        camera.update()
-    }
-
-    private fun updateMovement(delta: Float) {
-        val forwardInput = -joystickVector.y
-        val strafeInput = joystickVector.x
-        var forward = forwardInput
-        var strafe = strafeInput
-        if (Gdx.input.isKeyPressed(Input.Keys.W) || Gdx.input.isKeyPressed(Input.Keys.UP)) forward += 1f
-        if (Gdx.input.isKeyPressed(Input.Keys.S) || Gdx.input.isKeyPressed(Input.Keys.DOWN)) forward -= 1f
-        if (Gdx.input.isKeyPressed(Input.Keys.D) || Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafe += 1f
-        if (Gdx.input.isKeyPressed(Input.Keys.A) || Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafe -= 1f
-
-        val inputVector = Vector2(strafe, forward)
-        if (inputVector.len2() > 1f) inputVector.nor()
-        val yr = Math.toRadians(yaw.toDouble()).toFloat()
-        val forwardX = -sin(yr)
-        val forwardZ = -cos(yr)
-        val rightX = cos(yr)
-        val rightZ = -sin(yr)
-        val speed = if (sprinting || Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT))
-            GameConfig.PLAYER_RUN_SPEED else GameConfig.PLAYER_WALK_SPEED
-        val dx = (rightX * inputVector.x + forwardX * inputVector.y) * speed * delta
-        val dz = (rightZ * inputVector.x + forwardZ * inputVector.y) * speed * delta
-        val nextX = playerPosition.x + dx
-        val nextZ = playerPosition.z + dz
-        if (!world.collides(nextX, playerPosition.z, 0.42f)) playerPosition.x = nextX
-        if (!world.collides(playerPosition.x, nextZ, 0.42f)) playerPosition.z = nextZ
-
-        if (jumpRequested && grounded) {
-            verticalVelocity = 5.2f
-            grounded = false
-        }
-        jumpRequested = false
-        if (!grounded) {
-            verticalVelocity -= 13f * delta
-            playerPosition.y += verticalVelocity * delta
-            if (playerPosition.y <= 0f) {
-                playerPosition.y = 0f
-                verticalVelocity = 0f
-                grounded = true
-            }
-        }
-        world.updateAround(playerPosition)
-        syncPlayerModels()
-    }
-
-    override fun render(delta: Float) {
-        val safeDelta = delta.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
-        updateMovement(safeDelta)
-        weatherLabel = environmentCycle.update(safeDelta)
-        val sky = environmentCycle.skyColor()
-        Gdx.gl.glClearColor(sky.r, sky.g, sky.b, 1f)
-        if (messageTimer > 0f) messageTimer -= safeDelta
-        autosaveTimer += safeDelta
-        if (autosaveTimer >= GameConfig.AUTOSAVE_INTERVAL_SECONDS) {
-            autosaveTimer = 0f
-            saveProgress()
-        }
-        updateCamera(Gdx.graphics.width, Gdx.graphics.height)
-        Gdx.gl.glViewport(0, 0, Gdx.graphics.width, Gdx.graphics.height)
+    private fun notify(text:String){notice=text;noticeTime=3.5f}
+    private fun saveGame(){LocalSave.store(SaveData(player.x,player.z,mana,collected.size,quest))}
+    
+    override fun render(delta:Float) {
+        val dt=delta.coerceIn(0f,.05f)
+        move(dt)
+        mana=(mana+dt*2.2f).coerceAtMost(100f)
+        spellCooldown=(spellCooldown-dt).coerceAtLeast(0f)
+        wardTime=(wardTime-dt).coerceAtLeast(0f)
+        pulseTime=(pulseTime-dt).coerceAtLeast(0f)
+        dayClock+=dt;autosave+=dt;noticeTime-=dt
+        if(autosave>18f){autosave=0f;saveGame()}
+        val daylight=.5f+.5f*sin(dayClock/45f)
+        val sky=Color(.035f+.25f*daylight,.06f+.34f*daylight,.12f+.42f*daylight,1f)
+        Gdx.gl.glClearColor(sky.r,sky.g,sky.b,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-        modelBatch.begin(camera)
-        world.render(modelBatch, environment)
-        actorInstances.forEach { modelBatch.render(it, environment) }
-        playerInstances.forEach { modelBatch.render(it, environment) }
-        modelBatch.end()
+        sun.set(.35f+.65f*daylight,.38f+.55f*daylight,.52f+.42f*daylight,-.5f,-.8f,-.25f)
+        updateCamera(Gdx.graphics.width,Gdx.graphics.height)
+        models.begin(camera)
+        terrain.render(models,env)
+        props.forEach{models.render(it,env)}
+        playerParts.forEach{models.render(it,env)}
+        models.end()
         drawHud()
     }
 
     private fun drawHud() {
-        val w = Gdx.graphics.width.toFloat()
-        val h = Gdx.graphics.height.toFloat()
-        shapes.projectionMatrix.setToOrtho2D(0f, 0f, w, h)
+        val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
+        shapes.projectionMatrix.setToOrtho2D(0f,0f,w,h)
         shapes.begin(ShapeRenderer.ShapeType.Filled)
-        shapes.color = Color(0.04f, 0.07f, 0.1f, 0.55f)
-        shapes.circle(w * 0.14f, h * 0.19f, joystickRadius + 12f)
-        shapes.color = Color(0.35f, 0.56f, 0.62f, 0.72f)
-        shapes.circle(w * 0.14f + joystickVector.x * joystickRadius,
-            h * 0.19f + joystickVector.y * joystickRadius, 29f)
-        drawActionCircle(w * 0.86f, h * 0.2f)
-        drawActionCircle(w * 0.86f, h * 0.42f)
-        drawActionCircle(w * 0.86f, h * 0.64f)
-        drawActionCircle(w * 0.86f, h * 0.84f)
+        shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
+        shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
+        shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
+        shapes.color=Color(.025f,.045f,.075f,.7f);shapes.circle(w*.14f,h*.18f,stickRadius+12f)
+        shapes.color=Color(.38f,.66f,.76f,.82f);shapes.circle(w*.14f+stick.x*stickRadius,h*.18f+stick.y*stickRadius,26f)
+        action(w*.87f,h*.18f);action(w*.87f,h*.39f);action(w*.87f,h*.60f)
+        action(w*.87f,h*.81f);action(w*.72f,h*.81f);action(w*.57f,h*.81f)
+        if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
+        if(pulseTime>0f){shapes.color=Color(.25f,.85f,1f,.35f);shapes.circle(w*.5f,h*.5f,(1f-pulseTime)*180f+20f)}
         shapes.end()
-
-        overlayBatch.projectionMatrix.setToOrtho2D(0f, 0f, w, h)
-        overlayBatch.begin()
-        font.data.setScale(0.9f)
-        font.color = Color.WHITE
-        font.draw(overlayBatch, "EXPLORE  •  ${weatherLabel}", 18f, h - 20f)
-        font.draw(overlayBatch, "JUMP", w * 0.835f, h * 0.2f + 5f)
-        font.draw(overlayBatch, "RUN", w * 0.842f, h * 0.42f + 5f)
-        font.draw(overlayBatch, "USE", w * 0.842f, h * 0.64f + 5f)
-        font.draw(overlayBatch, "WARD", w * 0.825f, h * 0.84f + 5f)
-        font.draw(overlayBatch, "MANA ${mana.toInt()} / 100", w * 0.42f, 34f)
-        if (messageTimer > 0f) font.draw(overlayBatch, statusMessage, w * 0.38f, h * 0.13f)
-        font.draw(overlayBatch, "ESC / BACK - MENU", 18f, 28f)
-        overlayBatch.end()
-        shapes.begin(ShapeRenderer.ShapeType.Filled)
-        shapes.color = Color(0.08f, 0.12f, 0.18f, 0.8f)
-        shapes.rect(w * 0.42f, 14f, 150f, 9f)
-        shapes.color = Color(0.2f, 0.68f, 0.95f, 1f)
-        shapes.rect(w * 0.42f, 14f, 150f * (mana / 100f), 9f)
-        shapes.end()
+        hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
+        font.color=Color.WHITE;font.data.setScale(1f)
+        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT",24f,h-20f)
+        font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
+        font.draw(hud,"CRYSTALS "+collected.size+"/6",24f,h-68f)
+        font.draw(hud,"JUMP",w*.84f,h*.18f+5f);font.draw(hud,"RUN",w*.85f,h*.39f+5f)
+        font.draw(hud,"TALK",w*.84f,h*.60f+5f);font.draw(hud,"WARD",w*.84f,h*.81f+5f)
+        font.draw(hud,"PULSE",w*.69f,h*.81f+5f);font.draw(hud,"POTION",w*.54f,h*.81f+5f)
+        if(questVisible){
+            font.color=Color(.95f,.88f,.68f,1f)
+            font.draw(hud,"QUEST • "+if(quest==2)"SHRINE RESTORED" else if(quest==1)"Find six Aether Crystals" else "Speak to the village guide",24f,h-96f)
+            font.color=Color.WHITE
+            font.draw(hud,if(quest==2)"The valley is at peace." else "Guide: beside the village houses",24f,h-116f)
+        }
+        if(inventoryVisible)font.draw(hud,"INVENTORY • Crystals "+collected.size+" • Potions "+potionCount,w*.35f,h*.56f)
+        if(noticeTime>0f){font.color=Color(.98f,.92f,.72f,1f);font.data.setScale(.95f);font.draw(hud,notice,w*.28f,h*.16f)}
+        font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.72f)
+        font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  J: quest  •  BACK: menu",18f,18f)
+        hud.end()
     }
-
-    private fun drawActionCircle(x: Float, y: Float) {
-        shapes.color = Color(0.12f, 0.23f, 0.31f, 0.82f)
-        shapes.circle(x, y, 52f)
-    }
-
-    override fun resize(width: Int, height: Int) = updateCamera(width, height)
-    override fun hide() = dispose()
-
-    override fun dispose() {
-        if (disposed) return
-        disposed = true
-        saveProgress()
-        audioManager.dispose()
-        modelBatch.dispose()
-        actorModels.forEach(Model::dispose)
-        actorModels.clear()
-        actorInstances.clear()
-        spellModel?.dispose()
-        spellModel = null
-        spellInstance = null
-        world.dispose()
-        playerModels.forEach(Model::dispose)
-        playerModels.clear()
-        playerInstances.clear()
-        overlayBatch.dispose()
-        shapes.dispose()
-        font.dispose()
+    private fun action(x:Float,y:Float){shapes.color=Color(.12f,.25f,.34f,.86f);shapes.circle(x,y,46f)}
+    override fun resize(width:Int,height:Int)=updateCamera(width,height)
+    override fun pause(){saveGame()}
+    override fun resume(){Gdx.input.inputProcessor=input}
+    override fun hide(){dispose()}
+    override fun dispose(){
+        if(disposed)return
+        disposed=true;saveGame();models.dispose();hud.dispose();shapes.dispose();font.dispose()
+        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
     }
 }
 
-private class ChunkWorld {
-    private data class Chunk(val instances: MutableList<ModelInstance>, val obstacles: MutableList<Pair<Vector2, Float>>)
-    private val chunks = mutableMapOf<Long, Chunk>()
-    private val models = mutableListOf<Model>()
-    private val chunkSize = GameConfig.WORLD_CHUNK_SIZE
-    private val viewDistance = GameConfig.WORLD_VIEW_DISTANCE_CHUNKS
-
-    init {
-        val builder = ModelBuilder()
-        val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
-        fun box(width: Float, height: Float, depth: Float, color: Color): Model =
-            builder.createBox(width, height, depth, Material(ColorAttribute.createDiffuse(color)), usage)
-        models += box(1f, 1f, 1f, Color(0.25f, 0.43f, 0.24f, 1f))
-        models += box(0.42f, 1.65f, 0.42f, Color(0.32f, 0.19f, 0.11f, 1f))
-        models += box(1.65f, 1.8f, 1.65f, Color(0.13f, 0.36f, 0.19f, 1f))
-        models += box(0.9f, 0.72f, 0.8f, Color(0.38f, 0.4f, 0.42f, 1f))
+private class Terrain(private val builder:ModelBuilder,private val usage:Long){
+    private data class Chunk(val objects:MutableList<ModelInstance>,val blockers:MutableList<Pair<Vector2,Float>>)
+    private val chunks=mutableMapOf<Long,Chunk>()
+    private val models=mutableListOf<Model>()
+    private val size=28f
+    init{
+        models.add(box(1f,.35f,1f,Color(.22f,.39f,.22f,1f)))
+        models.add(box(.42f,1.8f,.42f,Color(.28f,.17f,.1f,1f)))
+        models.add(sphere(2.2f,Color(.12f,.32f,.17f,1f)))
+        models.add(box(.9f,.7f,.8f,Color(.39f,.42f,.46f,1f)))
+        models.add(box(2.5f,.16f,2.5f,Color(.48f,.38f,.28f,1f)))
     }
-
-    fun updateAround(position: Vector3) {
-        val cx = floor(position.x / chunkSize).toInt()
-        val cz = floor(position.z / chunkSize).toInt()
-        val required = mutableSetOf<Long>()
-        for (x in cx - viewDistance..cx + viewDistance) for (z in cz - viewDistance..cz + viewDistance) {
-            val k = key(x, z)
-            required += k
-            if (k !in chunks) chunks[k] = createChunk(x, z)
-        }
-        chunks.keys.retainAll(required)
+    private fun box(w:Float,h:Float,d:Float,c:Color)=builder.createBox(w,h,d,Material(ColorAttribute.createDiffuse(c)),usage)
+    private fun sphere(s:Float,c:Color)=builder.createSphere(s,s,s,12,12,Material(ColorAttribute.createDiffuse(c)),usage)
+    fun update(p:Vector3){
+        val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt();val keep=mutableSetOf<Long>()
+        for(x in cx-2..cx+2)for(z in cz-2..cz+2){val k=key(x,z);keep.add(k);if(k !in chunks)chunks[k]=build(x,z)}
+        chunks.keys.retainAll(keep)
     }
-
-    private fun createChunk(cx: Int, cz: Int): Chunk {
-        val instances = mutableListOf<ModelInstance>()
-        val obstacles = mutableListOf<Pair<Vector2, Float>>()
-        val ox = cx * chunkSize
-        val oz = cz * chunkSize
-        instances += ModelInstance(models[0]).apply {
-            transform.setToScaling(chunkSize, 0.2f, chunkSize)
-            transform.setTranslation(ox + chunkSize / 2f, -0.1f, oz + chunkSize / 2f)
-        }
-        val random = Random((cx.toLong() * 73428767L) xor (cz.toLong() * 912931L))
-        repeat(11) {
-            val x = ox + 2f + random.nextFloat() * (chunkSize - 4f)
-            val z = oz + 2f + random.nextFloat() * (chunkSize - 4f)
-            if (random.nextFloat() < 0.72f) {
-                instances += ModelInstance(models[1]).apply { transform.setToTranslation(x, 0.82f, z) }
-                instances += ModelInstance(models[2]).apply { transform.setToTranslation(x, 2.35f, z) }
-                obstacles += Vector2(x, z) to 0.9f
-            } else {
-                instances += ModelInstance(models[3]).apply { transform.setToTranslation(x, 0.35f, z) }
-                obstacles += Vector2(x, z) to 0.65f
+    private fun build(cx:Int,cz:Int):Chunk{
+        val objects=mutableListOf<ModelInstance>();val blockers=mutableListOf<Pair<Vector2,Float>>()
+        val ox=cx*size;val oz=cz*size
+        objects.add(ModelInstance(models[0]).apply{transform.setToScaling(size,1f,size);transform.setTranslation(ox+size/2f,-.24f,oz+size/2f)})
+        val r=Random((cx.toLong()*73856093L) xor (cz.toLong()*19349663L))
+        repeat(12){
+            val x=ox+2f+r.nextFloat()*(size-4f);val z=oz+2f+r.nextFloat()*(size-4f)
+            if(kotlin.math.abs(x)<12f&&kotlin.math.abs(z)<14f)return@repeat
+            if(r.nextFloat()<.72f){
+                objects.add(ModelInstance(models[1]).apply{transform.setToTranslation(x,.9f,z)})
+                objects.add(ModelInstance(models[2]).apply{transform.setToTranslation(x,2.7f,z)})
+                blockers.add(Vector2(x,z) to 1.05f)
+            }else{
+                objects.add(ModelInstance(models[3]).apply{transform.setToTranslation(x,.35f,z)})
+                blockers.add(Vector2(x,z) to .7f)
             }
         }
-        return Chunk(instances, obstacles)
+        if(cx==0)for(i in 0..5)objects.add(ModelInstance(models[4]).apply{transform.setToTranslation(0f,-.05f,-4f-i*3.4f)})
+        return Chunk(objects,blockers)
     }
-
-    fun collides(x: Float, z: Float, radius: Float): Boolean {
-        for (chunk in chunks.values) for ((center, obstacleRadius) in chunk.obstacles) {
-            val dx = x - center.x
-            val dz = z - center.y
-            val combined = radius + obstacleRadius
-            if (dx * dx + dz * dz < combined * combined) return true
-        }
-        return false
+    fun blocked(x:Float,z:Float,radius:Float):Boolean{
+        for(c in chunks.values)for((center,r)in c.blockers){val dx=x-center.x;val dz=z-center.y;val sum=radius+r;if(dx*dx+dz*dz<sum*sum)return true}
+        return listOf(Vector2(8f,8f),Vector2(-8f,10f),Vector2(0f,-11f)).any{Vector2(x,z).dst2(it)<5.2f}
     }
-
-    fun interact(position: Vector3): String {
-        var nearest = Float.MAX_VALUE
-        for (chunk in chunks.values) for ((center, _) in chunk.obstacles) {
-            nearest = minOf(nearest, Vector2(position.x, position.z).dst2(center))
-        }
-        return if (nearest < 16f) "You found a quiet place to explore." else "Nothing to interact with nearby."
-    }
-
-    fun render(batch: ModelBatch, environment: Environment) {
-        chunks.values.forEach { chunk -> chunk.instances.forEach { batch.render(it, environment) } }
-    }
-
-    fun dispose() {
-        chunks.clear()
-        models.forEach(Model::dispose)
-        models.clear()
-    }
-
-    private fun key(x: Int, z: Int): Long = (x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
+    fun render(batch:ModelBatch,env:Environment){chunks.values.forEach{c->c.objects.forEach{batch.render(it,env)}}}
+    fun dispose(){chunks.clear();models.forEach{it.dispose()};models.clear()}
+    private fun key(x:Int,z:Int)=(x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
 }
