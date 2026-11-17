@@ -37,6 +37,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val overlayBatch = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
+    private var mana = 100f
+    private var spellCooldown = 0f
+    private var wardTime = 0f
+    private var spellModel: Model? = null
+    private var spellInstance: ModelInstance? = null
+    private var spellPulse = 0f
     private val joystickCenter = Vector2()
     private val joystickVector = Vector2()
     private val joystickRadius = 78f
@@ -138,6 +144,29 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         world.updateAround(playerPosition)
         updateCamera(Gdx.graphics.width, Gdx.graphics.height)
         Gdx.input.inputProcessor = input
+    }
+
+    private fun createMagicVisual() {
+        spellModel = ModelBuilder().createSphere(
+            1.1f, 1.1f, 1.1f, 16, 16,
+            Material(ColorAttribute.createDiffuse(Color(0.25f, 0.78f, 1f, 0.55f))),
+            VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        )
+        spellInstance = ModelInstance(spellModel)
+    }
+
+    private fun castWard() {
+        if (spellCooldown > 0f) {
+            statusMessage = "Magic is recovering."
+        } else if (mana < 25f) {
+            statusMessage = "Not enough mana."
+        } else {
+            mana -= 25f
+            spellCooldown = 2.2f
+            wardTime = 1.4f
+            statusMessage = "Aether ward activated."
+        }
+        messageTimer = 2.5f
     }
 
     private fun createPlayer() {
