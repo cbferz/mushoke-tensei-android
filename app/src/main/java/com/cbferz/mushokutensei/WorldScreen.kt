@@ -287,6 +287,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         drawActionCircle(w * 0.86f, h * 0.2f)
         drawActionCircle(w * 0.86f, h * 0.42f)
         drawActionCircle(w * 0.86f, h * 0.64f)
+        drawActionCircle(w * 0.86f, h * 0.84f)
         shapes.end()
 
         overlayBatch.projectionMatrix.setToOrtho2D(0f, 0f, w, h)
@@ -297,9 +298,17 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.draw(overlayBatch, "JUMP", w * 0.835f, h * 0.2f + 5f)
         font.draw(overlayBatch, "RUN", w * 0.842f, h * 0.42f + 5f)
         font.draw(overlayBatch, "USE", w * 0.842f, h * 0.64f + 5f)
+        font.draw(overlayBatch, "WARD", w * 0.825f, h * 0.84f + 5f)
+        font.draw(overlayBatch, "MANA ${mana.toInt()} / 100", w * 0.42f, 34f)
         if (messageTimer > 0f) font.draw(overlayBatch, statusMessage, w * 0.38f, h * 0.13f)
         font.draw(overlayBatch, "ESC / BACK - MENU", 18f, 28f)
         overlayBatch.end()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        shapes.color = Color(0.08f, 0.12f, 0.18f, 0.8f)
+        shapes.rect(w * 0.42f, 14f, 150f, 9f)
+        shapes.color = Color(0.2f, 0.68f, 0.95f, 1f)
+        shapes.rect(w * 0.42f, 14f, 150f * (mana / 100f), 9f)
+        shapes.end()
     }
 
     private fun drawActionCircle(x: Float, y: Float) {
@@ -314,6 +323,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (disposed) return
         disposed = true
         modelBatch.dispose()
+        spellModel?.dispose()
+        spellModel = null
+        spellInstance = null
         world.dispose()
         playerModels.forEach(Model::dispose)
         playerModels.clear()
