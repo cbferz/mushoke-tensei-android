@@ -31,13 +31,21 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val environment = Environment()
     private val camera = PerspectiveCamera(GameConfig.CAMERA_FIELD_OF_VIEW_DEGREES, 1f, 1f)
     private val world = ChunkWorld()
-    private val playerPosition = Vector3()
+    private val savedData = LocalSave.load()
+    private val playerPosition = Vector3(savedData.playerX, 0f, savedData.playerZ)
     private val playerModels = mutableListOf<Model>()
     private val playerInstances = mutableListOf<ModelInstance>()
     private val overlayBatch = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
-    private var mana = 100f
+    private var mana = savedData.mana
+    private var collectedSeeds = savedData.collectedSeeds
+    private var questStage = savedData.questStage
+    private var autosaveTimer = 0f
+    private val actorModels = mutableListOf<Model>()
+    private val actorInstances = mutableListOf<ModelInstance>()
+    private val seedPositions = listOf(Vector2(4f, 2f), Vector2(10f, 5f), Vector2(-5f, 7f))
+    private val collectedSeedIds = mutableSetOf<Int>()
     private var spellCooldown = 0f
     private var wardTime = 0f
     private var spellModel: Model? = null
@@ -77,8 +85,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 } else if (isInside(x, y, 0.86f, 0.42f)) {
                     sprinting = true
                 } else if (isInside(x, y, 0.86f, 0.64f)) {
-                    statusMessage = world.interact(playerPosition)
-                    messageTimer = 3f
+                    handleInteraction()
                 } else {
                     cameraPointer = pointer
                     lastCameraX = x
@@ -144,6 +151,73 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         world.updateAround(playerPosition)
         updateCamera(Gdx.graphics.width, Gdx.graphics.height)
         Gdx.input.inputProcessor = input
+    }
+
+    private fun createVillageActors() {
+        val builder = ModelBuilder()
+        val usage = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        val guideBody = builder.createBox(0.7f, 1.1f, 0.45f,
+            Material(ColorAttribute.createDiffuse(Color(0.68f, 0.48f, 0.24f, 1f))), usage)
+        val guideHead = builder.createSphere(0.42f, 0.42f, 0.42f, 12, 12,
+            Material(ColorAttribute.createDiffuse(Color(0.78f, 0.63f, 0.48f, 1f))), usage)
+        val seed = builder.createSphere(0.38f, 0.38f, 0.38f, 12, 12,
+            Material(ColorAttribute.createDiffuse(Color(0.35f, 0.85f, 0.95f, 1f))), usage)
+        actorModels += listOf(guideBody, guideHead, seed)
+        actorInstances += ModelInstance(guideBody).apply { transform.setToTranslation(6f, 0.75f, 0f) }
+        actorInstances += ModelInstance(guideHead).apply { transform.setToTranslation(6f, 1.52f, 0f) }
+        seedPositions.forEachIndexed { index, pos ->
+            if (index >= collectedSeeds) {
+                actorInstances += ModelInstance(seed).apply {
+                    transform.setToTranslation(pos.x, 0.45f, pos.y)
+                }
+            }
+        }
+    }
+
+    private fun handleInteraction() {
+        val guideDistance = Vector2(playerPosition.x, playerPosition.z).dst2(6f, 0f)
+        if (guideDistance < 12.25f) {
+            if (questStage == 0) {
+                questStage = 1
+                statusMessage = "Guide: Find the three Aether Seeds in the valley."
+            } else if (collectedSeeds >= 3) {
+                questStage = 2
+                statusMessage = "Quest complete! The guide thanks you."
+            } else {
+                statusMessage = "Guide: The valley holds ${3 - collectedSeeds} more Aether Seeds."
+            }
+            messageTimer = 4f
+            saveProgress()
+            return
+        }
+        val player2 = Vector2(playerPosition.x, playerPosition.z)
+        val nearest = seedPositions.indices
+            .filter { it !in collectedSeedIds }
+            .minByOrNull { player2.dst2(seedPositions[it]) }
+        if (nearest != null && player2.dst2(seedPositions[nearest]) < 9f) {
+            collectedSeedIds += nearest
+            collectedSeeds = collectedSeedIds.size.coerceAtMost(3)
+            statusMessage = "Aether Seed collected ($collectedSeeds/3)."
+            messageTimer = 3f
+            rebuildSeedActors()
+            saveProgress()
+        } else {
+            statusMessage = "Nothing to interact with nearby."
+            messageTimer = 2f
+        }
+    }
+
+    private fun rebuildSeedActors() {
+        while (actorInstances.size > 2) actorInstances.removeAt(actorInstances.lastIndex)
+        seedPositions.forEachIndexed { index, pos ->
+            if (index !in collectedSeedIds) actorInstances += ModelInstance(actorModels[2]).apply {
+                transform.setToTranslation(pos.x, 0.45f, pos.y)
+            }
+        }
+    }
+
+    private fun saveProgress() {
+        LocalSave.store(SaveData(playerPosition.x, playerPosition.z, mana, collectedSeeds, questStage))
     }
 
     private fun createMagicVisual() {
@@ -264,11 +338,17 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val safeDelta = delta.coerceIn(0f, GameConfig.MAX_DELTA_SECONDS)
         updateMovement(safeDelta)
         if (messageTimer > 0f) messageTimer -= safeDelta
+        autosaveTimer += safeDelta
+        if (autosaveTimer >= GameConfig.AUTOSAVE_INTERVAL_SECONDS) {
+            autosaveTimer = 0f
+            saveProgress()
+        }
         updateCamera(Gdx.graphics.width, Gdx.graphics.height)
         Gdx.gl.glViewport(0, 0, Gdx.graphics.width, Gdx.graphics.height)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         modelBatch.begin(camera)
         world.render(modelBatch, environment)
+        actorInstances.forEach { modelBatch.render(it, environment) }
         playerInstances.forEach { modelBatch.render(it, environment) }
         modelBatch.end()
         drawHud()
@@ -322,7 +402,11 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun dispose() {
         if (disposed) return
         disposed = true
+        saveProgress()
         modelBatch.dispose()
+        actorModels.forEach(Model::dispose)
+        actorModels.clear()
+        actorInstances.clear()
         spellModel?.dispose()
         spellModel = null
         spellInstance = null
