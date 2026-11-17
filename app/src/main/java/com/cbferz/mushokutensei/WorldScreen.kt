@@ -322,6 +322,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     private fun drawHud() {
+        val daylight=.5f+.5f*sin(dayClock/45f)
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         shapes.projectionMatrix.setToOrtho2D(0f,0f,w,h)
         shapes.begin(ShapeRenderer.ShapeType.Filled)
