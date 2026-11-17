@@ -45,7 +45,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val actorModels = mutableListOf<Model>()
     private val actorInstances = mutableListOf<ModelInstance>()
     private val seedPositions = listOf(Vector2(4f, 2f), Vector2(10f, 5f), Vector2(-5f, 7f))
-    private val collectedSeedIds = mutableSetOf<Int>()
+    private val collectedSeedIds = mutableSetOf<Int>().apply { addAll(0 until savedData.collectedSeeds) }
     private var spellCooldown = 0f
     private var wardTime = 0f
     private var spellModel: Model? = null
@@ -86,6 +86,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                     sprinting = true
                 } else if (isInside(x, y, 0.86f, 0.64f)) {
                     handleInteraction()
+                } else if (isInside(x, y, 0.86f, 0.84f)) {
+                    castWard()
                 } else {
                     cameraPointer = pointer
                     lastCameraX = x
