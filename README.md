@@ -1,25 +1,27 @@
 # Mushoku Tensei: Another World
 
-Native Android 3D fantasy RPG prototype built with Kotlin and libGDX. The game uses a third-person camera, landscape orientation, and local-first gameplay.
+Native Android 3D fantasy RPG prototype built with Kotlin and libGDX. Landscape orientation, third-person camera, local procedural exploration and offline-first gameplay.
 
-## Requirements
+## Implemented
 
-- JDK 17
-- Android SDK (API 35)
-- Gradle 8.11.1 or compatible wrapper
+- Third-person camera with drag orbit and pinch zoom.
+- Procedural local terrain chunks with deterministic placement and distance-based unloading.
+- Touch joystick, keyboard movement, sprint and jump.
+- Basic obstacle collision.
+- Protective Aether Ward ability with mana regeneration and cooldown.
+- Guide NPC, three collectible Aether Seeds and a short starter quest.
+- Local save data for position, mana, collected items and quest state.
+- Day/night lighting cycle and rotating local weather states.
+- Optional OGG ambience loader; no audio is bundled by default.
 
-## Build debug APK
+## Build
 
-```bash
-gradle --no-daemon assembleDebug
-```
+See [BUILD.md](BUILD.md) for local build instructions, APK paths and GitHub Actions setup.
 
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+## Controls
 
-## GitHub Actions
+See [docs/CONTROLS.md](docs/CONTROLS.md).
 
-Push to `main` to build a debug APK. Download it from the workflow run's **Artifacts** section. Push a `v*` tag to create a signed release; configure `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in repository Actions secrets first.
+## License and third-party notices
 
-## Current scope
-
-The project now includes a third-person 3D exploration prototype, procedural local chunks, orbit camera controls, pinch zoom, and a start menu. Character locomotion, interactions, progression, and save systems are implemented in subsequent milestones.
+See [LICENSE](LICENSE) and [LICENSES.md](LICENSES.md). The repository contains original placeholder geometry and code; no commercial game assets, soundtrack or character models are bundled.
