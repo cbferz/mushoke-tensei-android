@@ -60,6 +60,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val activePointers = mutableMapOf<Int, Vector2>()
     private var joystickPointer = -1
     private var cameraPointer = -1
+    private var sprintPointer = -1
     private var yaw = 35f
     private var pitch = 18f
     private var cameraDistance = GameConfig.CAMERA_FOLLOW_DISTANCE
@@ -87,6 +88,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                     jumpRequested = true
                 } else if (isInside(x, y, 0.86f, 0.42f)) {
                     sprinting = true
+                    sprintPointer = pointer
                 } else if (isInside(x, y, 0.86f, 0.64f)) {
                     handleInteraction()
                 } else if (isInside(x, y, 0.86f, 0.84f)) {
@@ -122,6 +124,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 joystickVector.setZero()
             }
             if (pointer == cameraPointer) cameraPointer = -1
+            if (pointer == sprintPointer) {
+                sprintPointer = -1
+                sprinting = false
+            }
             if (activePointers.isEmpty()) sprinting = false
             return true
         }
