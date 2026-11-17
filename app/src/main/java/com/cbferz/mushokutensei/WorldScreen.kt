@@ -18,6 +18,7 @@ import com.badlogic.gdx.graphics.g3d.ModelInstance
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
+import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.Vector3
 import java.util.Random
 import kotlin.math.cos
@@ -48,10 +49,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     private var dragging = false
+    private val touchPoints = mutableMapOf<Int, Vector2>()
     private var disposed = false
 
     private val input = object : InputAdapter() {
         override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+            touchPoints[pointer] = Vector2(screenX.toFloat(), screenY.toFloat())
             lastTouchX = screenX.toFloat()
             lastTouchY = screenY.toFloat()
             dragging = true
@@ -59,18 +62,27 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }
 
         override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
-            dragging = false
+            touchPoints.remove(pointer)
+            dragging = touchPoints.isNotEmpty()
             return true
         }
 
         override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
-            if (dragging) {
+            if (touchPoints.size >= 2) {
+                val points = touchPoints.values.toList()
+                val before = points[0].dst(points[1])
+                touchPoints[pointer]?.set(screenX.toFloat(), screenY.toFloat())
+                val afterPoints = touchPoints.values.toList()
+                val after = afterPoints[0].dst(afterPoints[1])
+                cameraDistance = (cameraDistance + (before - after) * 0.018f).coerceIn(3.5f, 11f)
+            } else if (dragging) {
                 val dx = screenX - lastTouchX
                 val dy = screenY - lastTouchY
                 yaw = (yaw - dx * 0.28f) % 360f
                 pitch = (pitch + dy * 0.18f).coerceIn(8f, 55f)
                 lastTouchX = screenX.toFloat()
                 lastTouchY = screenY.toFloat()
+                touchPoints[pointer]?.set(screenX.toFloat(), screenY.toFloat())
             }
             return true
         }
@@ -104,7 +116,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun createPlayer() {
         val builder = ModelBuilder()
-        val attributes = VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal
+        val attributes = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
         val robe = builder.createBox(
             0.72f, 1.12f, 0.42f,
             Material(ColorAttribute.createDiffuse(Color(0.18f, 0.27f, 0.62f, 1f))),
@@ -163,8 +175,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         overlayBatch.begin()
         font.data.setScale(0.9f)
         font.color = Color.WHITE
-        font.draw(overlayBatch, "ИССЛЕДОВАНИЕ  •  СВЕДИТЕ/РАЗВЕДИТЕ ПАЛЬЦЫ ДЛЯ ЗУМА", 18f, Gdx.graphics.height - 20f)
-        font.draw(overlayBatch, "ESC / BACK — МЕНЮ", 18f, 28f)
+        font.draw(overlayBatch, "DRAG TO ORBIT - PINCH TO ZOOM", 18f, Gdx.graphics.height - 20f)
+        font.draw(overlayBatch, "ESC / BACK - MENU", 18f, 28f)
         overlayBatch.end()
     }
 

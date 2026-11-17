@@ -73,8 +73,8 @@ internal class MainMenuScreen(private val game: MushokuGame) : ScreenAdapter() {
         val subtitle = "ANOTHER WORLD"
         font.draw(batch, subtitle, Gdx.graphics.width * 0.5f - 55f, Gdx.graphics.height * 0.63f)
         font.data.setScale((Gdx.graphics.height / 520f).coerceIn(1f, 1.5f))
-        val action = "НАЧАТЬ ПУТЕШЕСТВИЕ"
-        font.draw(batch, action, buttonLeft + buttonWidth * 0.12f, buttonBottom + buttonHeight * 0.62f)
+        val action = "START ADVENTURE"
+        font.draw(batch, action, buttonLeft + buttonWidth * 0.19f, buttonBottom + buttonHeight * 0.62f)
         font.data.setScale(0.85f)
         font.color = Color(0.62f, 0.7f, 0.76f, 1f)
         font.draw(batch, "3D RPG  •  OFFLINE", 18f, 28f)
