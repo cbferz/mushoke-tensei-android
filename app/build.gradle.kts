@@ -3,6 +3,7 @@ import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import javax.imageio.ImageIO
+import org.gradle.api.tasks.Sync
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -25,6 +26,30 @@ val hasReleaseSigning = !releaseStorePassword.isNullOrBlank() &&
 
 
 val generatedAetherAssets = layout.buildDirectory.dir("generated/aetherAssets")
+val generatedJniLibs = layout.buildDirectory.dir("generated/aetherJniLibs")
+val gdxNatives by configurations.creating
+
+// Extract classifier-JAR native libraries into Android jniLibs/<abi>/ before packaging.
+val extractGdxNatives by tasks.registering(Sync::class) {
+    from({
+        gdxNatives.map { archive ->
+            zipTree(archive).matching { include("lib/**/*.so") }
+        }
+    })
+    eachFile {
+        path = path.removePrefix("lib/")
+    }
+    includeEmptyDirs = false
+    into(generatedJniLibs)
+    doLast {
+        val nativeFiles = generatedJniLibs.get().asFileTree.matching { include("**/*.so") }.files
+        check(nativeFiles.isNotEmpty()) {
+            "No libGDX native libraries were extracted; APK would crash during startup."
+        }
+        val abis = nativeFiles.mapNotNull { it.parentFile?.name }.distinct().sorted()
+        logger.lifecycle("Packaged libGDX native libraries for: " + abis.joinToString())
+    }
+}
 
 val generateAetherAssets by tasks.registering {
     outputs.dir(generatedAetherAssets)
@@ -107,6 +132,7 @@ val generateAetherAssets by tasks.registering {
 
 android {
     sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
+    sourceSets.getByName("main").jniLibs.srcDir(generatedJniLibs)
     namespace = "com.cbferz.mushokutensei"
     compileSdk = 35
 
@@ -169,7 +195,7 @@ android {
     }
 }
 
-tasks.named("preBuild").configure { dependsOn(generateAetherAssets) }
+tasks.named("preBuild").configure { dependsOn(generateAetherAssets, extractGdxNatives) }
 tasks.configureEach {
     if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets)
 }
@@ -179,8 +205,8 @@ dependencies {
     implementation("com.badlogicgames.gdx:gdx-backend-android:$gdxVersion")
     implementation("com.github.mgsx-dev.gdx-gltf:gltf:2.3.0")
 
-    runtimeOnly("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a")
-    runtimeOnly("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a")
-    runtimeOnly("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86")
-    runtimeOnly("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86_64")
+    gdxNatives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a")
+    gdxNatives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a")
+    gdxNatives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86")
+    gdxNatives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86_64")
 }
