@@ -96,6 +96,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var dayClock = saved.dayClock
     private var notice = "Welcome to Aether Valley"
     private var noticeTime = 5f
+    private var dialogueText = ""
+    private var dialogueSpeaker = ""
+    private var dialogueVisible = false
+    private val dialogueSteps = mutableMapOf<String, Int>()
     private var questVisible = true
     private var inventoryVisible = false
     private var mapVisible = false
@@ -387,6 +391,41 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun interact() {
         val p=Vector2(player.x,player.z)
+        val nearbyCharacter = characterFiles.firstOrNull { (name, _, position) ->
+            name in animeCharacters && p.dst2(position.x, position.z) < 10f
+        }
+        if (nearbyCharacter != null) {
+            val (name, _, _) = nearbyCharacter
+            val lines = when (name) {
+                "Rudeus Greyrat" -> listOf(
+                    "Rudeus: This valley has a strange flow of mana. I want to understand its source.",
+                    "Rudeus: The shrine may be connected to the ancient teleportation ruins.",
+                    "Rudeus: If we restore the crystals, perhaps the valley will reveal its secret."
+                )
+                "Roxy Migurdia" -> listOf(
+                    "Roxy: A good mage observes before casting. The land itself can teach you.",
+                    "Roxy: Your mana recovers slowly. Use spells with purpose, not panic.",
+                    "Roxy: The runestones carry traces of an old water-based enchantment."
+                )
+                "Sylphiette" -> listOf(
+                    "Sylphiette: The village feels peaceful, but the forest is full of surprises.",
+                    "Sylphiette: I found unusual flowers near the eastern ridge. They glow after sunset.",
+                    "Sylphiette: Please take care while exploring. The valley is larger than it looks."
+                )
+                else -> listOf(
+                    "Eris: You look like you could use some training. Keep moving and stay alert!",
+                    "Eris: There are old stones beyond the village. I wonder who built them.",
+                    "Eris: Come back when you have explored more. I want to hear about your discoveries."
+                )
+            }
+            val step = dialogueSteps[name] ?: 0
+            dialogueSpeaker = name
+            dialogueText = lines[step % lines.size]
+            dialogueSteps[name] = step + 1
+            dialogueVisible = true
+            notify("$name is talking.")
+            return
+        }
         if(p.dst2(5f,1f)<10f){
             if(quest==0){quest=1;notify("Guide: Find six Aether Crystals and bring them to the shrine.")}
             else if(collected.size>=6){quest=2;xp+=100;level=2;notify("Quest complete! The shrine is restored. +100 XP")}
@@ -475,6 +514,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         wardTime=(wardTime-dt).coerceAtLeast(0f)
         pulseTime=(pulseTime-dt).coerceAtLeast(0f)
         dayClock+=dt;autosave+=dt;noticeTime-=dt
+        if (noticeTime <= 0f) dialogueVisible = false
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         if(autosave>18f){autosave=0f;saveGame()}
         val daylight=.5f+.5f*sin(dayClock/45f)
@@ -562,6 +602,22 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.color=Color.WHITE;font.data.setScale(.72f)
             font.draw(hud,"VALLEY MAP",w*.79f,h*.89f)
             font.draw(hud,"You are the gold marker",w*.78f,h*.585f)
+        }
+        if (dialogueVisible) {
+            shapes.end()
+            shapes.begin(ShapeRenderer.ShapeType.Filled)
+            shapes.color = Color(.018f,.035f,.065f,.94f)
+            shapes.rect(w*.22f,h*.055f,w*.56f,h*.16f)
+            shapes.color = Color(.28f,.72f,.9f,1f)
+            shapes.rect(w*.22f,h*.205f,w*.56f,3f)
+            shapes.end()
+            hud.projectionMatrix.setToOrtho2D(0f,0f,w,h)
+            font.color = Color(.55f,.84f,1f,1f); font.data.setScale(.82f)
+            font.draw(hud,dialogueSpeaker,w*.245f,h*.175f)
+            font.color = Color.WHITE; font.data.setScale(.78f)
+            font.draw(hud,dialogueText,w*.245f,h*.125f,w*.51f, com.badlogic.gdx.utils.Align.left,true)
+            font.color = Color(.7f,.78f,.86f,1f); font.data.setScale(.62f)
+            font.draw(hud,"TALK / E — continue",w*.72f,h*.075f)
         }
         if(noticeTime>0f){font.color=Color(.98f,.92f,.72f,1f);font.data.setScale(.95f);font.draw(hud,notice,w*.28f,h*.16f)}
         font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.72f)
