@@ -45,6 +45,15 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private val crystals = listOf(Vector2(3f,-5f), Vector2(13f,2f), Vector2(-9f,8f), Vector2(-15f,-8f), Vector2(19f,-12f), Vector2(1f,17f))
+    private val moonflowers = listOf(Vector2(-17f,5f), Vector2(18f,13f), Vector2(-22f,-18f))
+    private val runestones = listOf(Vector2(23f,-5f), Vector2(-25f,15f), Vector2(7f,24f))
+    private val chests = listOf(Vector2(-17f,-15f), Vector2(20f,20f), Vector2(-26f,-2f))
+    private val collectedFlowers = mutableSetOf<Int>().apply { addAll(0 until saved.herbsCollected.coerceIn(0,3)) }
+    private val collectedRunes = mutableSetOf<Int>().apply { addAll(0 until saved.runesCollected.coerceIn(0,3)) }
+    private val openedChests = mutableSetOf<Int>().apply { for(i in 0..2) if((saved.openedChests and (1 shl i)) != 0) add(i) }
+    private var herbQuest = saved.herbQuestStage.coerceIn(0,2)
+    private var runeQuest = saved.runeQuestStage.coerceIn(0,2)
+    private var staticPropCount = 0
     private val collected = mutableSetOf<Int>().apply { addAll(0 until saved.collectedSeeds.coerceIn(0,6)) }
     private var mana = saved.mana.coerceIn(0f,100f)
     private var quest = saved.questStage.coerceIn(0,2)
@@ -182,7 +191,15 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val shrine=makeBox(1.6f,2.2f,1.2f,Color(.28f,.38f,.52f,1f))
         val crystal=makeSphere(.38f,Color(.25f,.86f,1f,1f))
         val lantern=makeSphere(.18f,Color(1f,.72f,.28f,1f))
-        propsModels.addAll(listOf(guide,guideHead,wall,roof,shrine,crystal,lantern))
+        val herb=makeSphere(.34f,Color(.32f,.88f,.42f,1f))
+        val rune=makeBox(.48f,.7f,.18f,Color(.62f,.32f,.92f,1f))
+        val chest=makeBox(.9f,.62f,.62f,Color(.48f,.25f,.09f,1f))
+        val post=makeBox(.22f,1.1f,.22f,Color(.34f,.2f,.12f,1f))
+        val roofDetail=makeBox(4.2f,.16f,.18f,Color(.17f,.11f,.13f,1f))
+        val well=makeSphere(.72f,Color(.38f,.42f,.46f,1f))
+        val fire=makeSphere(.38f,Color(1f,.38f,.08f,1f))
+        val sign=makeBox(.9f,.55f,.12f,Color(.36f,.22f,.12f,1f))
+        propsModels.addAll(listOf(guide,guideHead,wall,roof,shrine,crystal,lantern,herb,rune,chest,post,roofDetail,well,fire,sign))
         props.add(ModelInstance(wall).apply{transform.setToTranslation(8f,1.3f,8f)})
         props.add(ModelInstance(roof).apply{transform.setToTranslation(8f,2.85f,8f)})
         props.add(ModelInstance(wall).apply{transform.setToTranslation(-8f,1.3f,10f)})
@@ -191,17 +208,41 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         props.add(ModelInstance(guide).apply{transform.setToTranslation(5f,.7f,1f)})
         props.add(ModelInstance(guideHead).apply{transform.setToTranslation(5f,1.43f,1f)})
         repeat(4){i->props.add(ModelInstance(lantern).apply{transform.setToTranslation(6f+i*1.25f,1.6f,5f)})}
+        // A lived-in village with fences, a well, market details and extra cottages.
+        repeat(9){i->
+            props.add(ModelInstance(post).apply{transform.setToTranslation(-11f+i*1.15f,.55f,5.5f)})
+            if(i<8) props.add(ModelInstance(roofDetail).apply{transform.setToTranslation(-10.4f+i*1.15f,.65f,5.5f)})
+        }
+        props.add(ModelInstance(well).apply{transform.setToTranslation(-3.5f,.45f,5f)})
+        props.add(ModelInstance(fire).apply{transform.setToTranslation(2.8f,.28f,5.2f)})
+        props.add(ModelInstance(sign).apply{transform.setToTranslation(3.7f,1.2f,3.5f)})
+        listOf(Vector3(-14f,1.15f,-2f),Vector3(14f,1.15f,11f)).forEach { p ->
+            props.add(ModelInstance(wall).apply{transform.setToTranslation(p.x,p.y,p.z)})
+            props.add(ModelInstance(roof).apply{transform.setToTranslation(p.x,2.7f,p.z)})
+            props.add(ModelInstance(roofDetail).apply{transform.setToTranslation(p.x,1.6f,p.z-1.78f)})
+        }
+        repeat(4){i->props.add(ModelInstance(post).apply{transform.setToTranslation(17f,1.2f+i*1.05f,-7f)})}
+        props.add(ModelInstance(sign).apply{transform.setToTranslation(17f,4.1f,-7f)})
+        props.add(ModelInstance(guide).apply{transform.setToTranslation(-5f,.7f,0f)})
+        props.add(ModelInstance(guideHead).apply{transform.setToTranslation(-5f,1.43f,0f)})
+        props.add(ModelInstance(guide).apply{transform.setToTranslation(11f,.7f,4f)})
+        props.add(ModelInstance(guideHead).apply{transform.setToTranslation(11f,1.43f,4f)})
+        staticPropCount=props.size
         rebuildCrystals()
     }
 
     private fun rebuildCrystals() {
-        while(props.size>11) props.removeAt(props.lastIndex)
+        while(props.size>staticPropCount) props.removeAt(props.lastIndex)
         val crystal=propsModels.getOrNull(5) ?: return
         crystals.forEachIndexed { i,p ->
             if(i !in collected) props.add(ModelInstance(crystal).apply{
                 transform.setToTranslation(p.x,.48f+(i%2)*.2f,p.y)
             })
         }
+        val herb=propsModels[7]; val rune=propsModels[8]; val chest=propsModels[9]
+        moonflowers.forEachIndexed { i,p -> if(i !in collectedFlowers) props.add(ModelInstance(herb).apply { transform.setToTranslation(p.x,.42f,p.y) }) }
+        runestones.forEachIndexed { i,p -> if(i !in collectedRunes) props.add(ModelInstance(rune).apply { transform.setToTranslation(p.x,.48f,p.y) }) }
+        chests.forEachIndexed { i,p -> if(i !in openedChests) props.add(ModelInstance(chest).apply { transform.setToTranslation(p.x,.36f,p.y) }) }
     }
 
     private fun syncPlayer() {
@@ -266,6 +307,36 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             else notify("Guide: "+(6-collected.size)+" crystals remain. Follow the blue glow.")
             saveGame();return
         }
+        if(p.dst2(-5f,0f)<9f){
+            if(herbQuest==0){herbQuest=1;notify("Herbalist: Could you find three Moonflowers around the valley?")}
+            else if(collectedFlowers.size>=3&&herbQuest==1){herbQuest=2;xp+=60;potionCount++;notify("Herbalist: Wonderful! +60 XP and a potion.")}
+            else notify("Herbalist: Moonflowers found "+collectedFlowers.size+"/3.")
+            saveGame();return
+        }
+        if(p.dst2(11f,4f)<9f){
+            if(runeQuest==0){runeQuest=1;notify("Archivist: Find three ancient runestones beyond the village.")}
+            else if(collectedRunes.size>=3&&runeQuest==1){runeQuest=2;xp+=80;mana=100f;notify("Archivist: The runes are restored. +80 XP, mana restored.")}
+            else notify("Archivist: Runestones found "+collectedRunes.size+"/3.")
+            saveGame();return
+        }
+        val chestIndex=chests.indices.firstOrNull{it !in openedChests && p.dst2(chests[it])<8f}
+        if(chestIndex!=null){
+            openedChests.add(chestIndex);potionCount++;xp+=20
+            notify("Hidden chest opened! +1 potion, +20 XP.")
+            rebuildCrystals();saveGame();return
+        }
+        val flowerIndex=moonflowers.indices.firstOrNull{it !in collectedFlowers && p.dst2(moonflowers[it])<8f}
+        if(flowerIndex!=null){
+            collectedFlowers.add(flowerIndex);xp+=8
+            notify("Moonflower gathered: "+collectedFlowers.size+"/3")
+            rebuildCrystals();saveGame();return
+        }
+        val runeIndex=runestones.indices.firstOrNull{it !in collectedRunes && p.dst2(runestones[it])<8f}
+        if(runeIndex!=null){
+            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);xp+=12
+            notify("Ancient runestone discovered: "+collectedRunes.size+"/3")
+            rebuildCrystals();saveGame();return
+        }
         if(p.dst2(0f,-11f)<12f){
             if(quest==1&&collected.size>=6){quest=2;xp+=100;level=2;notify("The shrine awakens. Warm light fills the valley!")}
             else notify("The shrine is quiet. Speak to the village guide.")
@@ -303,7 +374,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         LocalSave.store(SaveData(
             playerX=player.x,playerZ=player.z,mana=mana,
             collectedSeeds=collected.size,questStage=quest,
-            health=health,potions=potionCount,experience=xp,level=level,dayClock=dayClock
+            health=health,potions=potionCount,experience=xp,level=level,dayClock=dayClock,
+            herbsCollected=collectedFlowers.size,runesCollected=collectedRunes.size,
+            herbQuestStage=herbQuest,runeQuestStage=runeQuest,
+            openedChests=openedChests.fold(0){mask,i->mask or (1 shl i)}
         ))
     }
     
@@ -378,6 +452,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.draw(hud,"QUEST • "+if(quest==2)"SHRINE RESTORED" else if(quest==1)"Find six Aether Crystals" else "Speak to the village guide",24f,h-96f)
             font.color=Color.WHITE
             font.draw(hud,if(quest==2)"The valley is at peace." else "Guide: beside the village houses",24f,h-116f)
+            font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.68f)
+            font.draw(hud,"SIDE • Moonflowers "+collectedFlowers.size+"/3  |  Runes "+collectedRunes.size+"/3",24f,h-136f)
         }
         if(inventoryVisible){
             font.color=Color(.95f,.91f,.78f,1f);font.data.setScale(1.05f)
@@ -387,6 +463,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.draw(hud,"Restoration Potions: "+potionCount,w*.35f,h*.56f)
             font.draw(hud,"Experience: "+xp+"   •   Level: "+level,w*.35f,h*.51f)
             font.draw(hud,"Mana: "+mana.toInt()+"/100",w*.35f,h*.46f)
+            font.draw(hud,"Moonflowers: "+collectedFlowers.size+"/3",w*.35f,h*.42f)
+            font.draw(hud,"Runestones: "+collectedRunes.size+"/3",w*.35f,h*.38f)
             font.color=Color(.65f,.78f,.85f,1f);font.data.setScale(.72f)
             font.draw(hud,"Tap the satchel icon to close",w*.35f,h*.36f)
         }
@@ -424,6 +502,9 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
         models.add(sphere(2.2f,Color(.12f,.32f,.17f,1f)))
         models.add(box(.9f,.7f,.8f,Color(.39f,.42f,.46f,1f)))
         models.add(box(2.5f,.16f,2.5f,Color(.48f,.38f,.28f,1f)))
+        models.add(sphere(1.25f,Color(.16f,.42f,.2f,1f)))
+        models.add(box(.55f,.18f,.55f,Color(.58f,.53f,.36f,1f)))
+        models.add(sphere(.42f,Color(.66f,.72f,.34f,1f)))
     }
     private fun box(w:Float,h:Float,d:Float,c:Color)=builder.createBox(w,h,d,Material(ColorAttribute.createDiffuse(c)),usage)
     private fun sphere(s:Float,c:Color)=builder.createSphere(s,s,s,12,12,Material(ColorAttribute.createDiffuse(c)),usage)
@@ -437,16 +518,22 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
         val ox=cx*size;val oz=cz*size
         objects.add(ModelInstance(models[0]).apply{transform.setToScaling(size,1f,size);transform.setTranslation(ox+size/2f,-.24f,oz+size/2f)})
         val r=Random((cx.toLong()*73856093L) xor (cz.toLong()*19349663L))
-        repeat(12){
+        repeat(18){
             val x=ox+2f+r.nextFloat()*(size-4f);val z=oz+2f+r.nextFloat()*(size-4f)
             if(kotlin.math.abs(x)<12f&&kotlin.math.abs(z)<14f)return@repeat
-            if(r.nextFloat()<.72f){
+            val kind=r.nextFloat()
+            if(kind<.62f){
                 objects.add(ModelInstance(models[1]).apply{transform.setToTranslation(x,.9f,z)})
                 objects.add(ModelInstance(models[2]).apply{transform.setToTranslation(x,2.7f,z)})
                 blockers.add(Vector2(x,z) to 1.05f)
-            }else{
+            }else if(kind<.82f){
                 objects.add(ModelInstance(models[3]).apply{transform.setToTranslation(x,.35f,z)})
                 blockers.add(Vector2(x,z) to .7f)
+            }else{
+                val shrub=if(kind<.91f)models[5] else models[7]
+                val scale=.45f+r.nextFloat()*.55f
+                objects.add(ModelInstance(shrub).apply{transform.setToScaling(scale,scale,scale);transform.setTranslation(x,.45f*scale,z)})
+                if(r.nextBoolean()) objects.add(ModelInstance(models[6]).apply{transform.setToTranslation(x+.45f,.18f,z+.3f)})
             }
         }
         if(cx==0)for(i in 0..5)objects.add(ModelInstance(models[4]).apply{transform.setToTranslation(0f,-.05f,-4f-i*3.4f)})
