@@ -2,6 +2,8 @@ import java.awt.image.BufferedImage
 import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.net.URL
+import java.net.HttpURLConnection
 import javax.imageio.ImageIO
 import kotlin.math.PI
 import kotlin.math.abs
@@ -102,11 +104,11 @@ val downloadWorldModels by tasks.registering {
         files.forEach { (name, relative) ->
             val target = File(modelDir, name)
             if (!target.exists() || target.length() == 0L) {
-                val connection = java.net.URL(base + relative).openConnection().apply {
+                val connection = (URL(base + relative).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20000
                     readTimeout = 45000
                 }
-                connection.getInputStream().use { input ->
+                connection.inputStream.use { input: java.io.InputStream ->
                     target.outputStream().use { output -> input.copyTo(output) }
                 }
             }
