@@ -4,30 +4,49 @@ import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.audio.Music
 
 /**
- * Optional audio loader. The game remains fully playable when no audio assets
- * are bundled; add licensed OGG files under assets/audio to enable ambience.
+ * Region-aware original ambient soundscapes generated for Aether Valley.
+ * Audio remains optional: missing or unsupported files never block gameplay.
  */
 class AudioManager {
-    private var ambient: Music? = null
+    private val tracks = mutableMapOf<String, Music>()
+    private var active: Music? = null
+    private var activeArea = ""
 
-    fun startAmbient() {
-        if (ambient != null) return
-        val file = Gdx.files.internal("audio/ambient.ogg")
-        if (!file.exists()) return
-        ambient = Gdx.audio.newMusic(file).apply {
-            isLooping = true
-            volume = 0.22f
-            play()
+    fun startAmbient() = setArea("forest")
+
+    fun setArea(area: String) {
+        if (area == activeArea) return
+        val name = area.takeIf { it in setOf("forest", "village", "ruins", "night") } ?: "forest"
+        try {
+            val next = tracks.getOrPut(name) {
+                val file = Gdx.files.internal("audio/$name.wav")
+                if (!file.exists()) return
+                Gdx.audio.newMusic(file).apply {
+                    isLooping = true
+                    volume = 0.18f
+                }
+            }
+            if (active !== next) {
+                active?.pause()
+                active = next
+                activeArea = name
+                next.play()
+            }
+        } catch (error: Exception) {
+            Gdx.app.log("AetherValley", "Ambient audio unavailable: $name")
+            activeArea = name
         }
     }
 
     fun setEnabled(enabled: Boolean) {
-        if (enabled) ambient?.play() else ambient?.pause()
+        if (enabled) active?.play() else active?.pause()
     }
 
     fun dispose() {
-        ambient?.stop()
-        ambient?.dispose()
-        ambient = null
+        active?.stop()
+        tracks.values.forEach { it.dispose() }
+        tracks.clear()
+        active = null
+        activeArea = ""
     }
 }
