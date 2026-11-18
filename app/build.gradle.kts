@@ -3,7 +3,6 @@ import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import javax.imageio.ImageIO
-import org.gradle.api.tasks.Sync
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -30,28 +29,36 @@ val generatedJniLibs = layout.buildDirectory.dir("generated/aetherJniLibs")
 val gdxNatives by configurations.creating
 
 // Extract classifier-JAR native libraries into Android jniLibs/<abi>/ before packaging.
-val extractGdxNatives by tasks.registering(Sync::class) {
-    from({
-        gdxNatives.files.map { archive ->
-            zipTree(archive).matching { include("**/*.so") }
-        }
-    })
-    eachFile {
-        val parts = path.split("/")
-        val abiIndex = parts.indexOfFirst {
-            it == "armeabi-v7a" || it == "arm64-v8a" || it == "x86" || it == "x86_64"
-        }
-        if (abiIndex >= 0) path = parts.drop(abiIndex).joinToString("/")
-    }
-    includeEmptyDirs = false
-    into(generatedJniLibs)
+val extractGdxNatives by tasks.registering {
+    inputs.files(gdxNatives)
+    outputs.dir(generatedJniLibs)
     doLast {
-        val nativeFiles = generatedJniLibs.get().asFileTree.matching { include("**/*.so") }.files
-        check(nativeFiles.isNotEmpty()) {
-            "No libGDX native libraries were extracted; APK would crash during startup."
+        val output = generatedJniLibs.get().asFile
+        output.deleteRecursively()
+        val abiByClassifier = mapOf(
+            "natives-armeabi-v7a" to "armeabi-v7a",
+            "natives-arm64-v8a" to "arm64-v8a",
+            "natives-x86" to "x86",
+            "natives-x86_64" to "x86_64"
+        )
+        val archives = gdxNatives.files
+        check(archives.isNotEmpty()) { "No libGDX native classifier archives resolved." }
+        archives.forEach { archive ->
+            val abi = abiByClassifier.entries.firstOrNull { archive.name.contains(it.key) }?.value
+                ?: error("Unknown libGDX native archive: ${archive.name}")
+            val nativeEntries = zipTree(archive).matching { include("**/*.so") }.files
+            check(nativeEntries.isNotEmpty()) { "No .so files found in ${archive.name}" }
+            nativeEntries.forEach { nativeFile ->
+                val target = File(output, "$abi/${nativeFile.name}")
+                target.parentFile.mkdirs()
+                nativeFile.copyTo(target, overwrite = true)
+            }
         }
-        val abis = nativeFiles.mapNotNull { it.parentFile?.name }.distinct().sorted()
-        logger.lifecycle("Packaged libGDX native libraries for: " + abis.joinToString())
+        val packaged = output.walkTopDown().filter { it.isFile && it.extension == "so" }.toList()
+        check(packaged.any { it.parentFile.name == "arm64-v8a" }) {
+            "arm64-v8a libGDX native library was not extracted."
+        }
+        logger.lifecycle("Extracted ${packaged.size} libGDX native libraries into jniLibs.")
     }
 }
 
