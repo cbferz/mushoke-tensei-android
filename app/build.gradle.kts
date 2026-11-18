@@ -105,7 +105,8 @@ val generateAetherAssets by tasks.registering {
     }
 }
 
-android {\n    sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
+android {
+    sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
     namespace = "com.cbferz.mushokutensei"
     compileSdk = 35
 
@@ -171,7 +172,9 @@ android {\n    sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
 tasks.named("preBuild").configure { dependsOn(generateAetherAssets) }
 tasks.configureEach {
     if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets)
-}\n\ndependencies {
+}
+
+dependencies {
     implementation("com.badlogicgames.gdx:gdx:$gdxVersion")
     implementation("com.badlogicgames.gdx:gdx-backend-android:$gdxVersion")
     implementation("com.github.mgsx-dev.gdx-gltf:gltf:2.3.0")
