@@ -27,6 +27,7 @@ val hasReleaseSigning = !releaseStorePassword.isNullOrBlank() &&
 
 val generatedAetherAssets = layout.buildDirectory.dir("generated/aetherAssets")
 val generatedJniLibs = layout.buildDirectory.dir("generated/aetherJniLibs")
+val generatedWorldModels = layout.buildDirectory.dir("generated/worldModels")
 val gdxNatives by configurations.creating
 
 // Extract classifier-JAR native libraries into Android jniLibs/<abi>/ before packaging.
@@ -60,6 +61,64 @@ val extractGdxNatives by tasks.registering {
             "arm64-v8a libGDX native library was not extracted."
         }
         logger.lifecycle("Extracted ${packaged.size} libGDX native libraries into jniLibs.")
+    }
+}
+
+// CC0 Kenney GLB assets: downloaded reproducibly at build time and bundled offline.
+val downloadWorldModels by tasks.registering {
+    outputs.dir(generatedWorldModels)
+    doLast {
+        val root = generatedWorldModels.get().asFile
+        val modelDir = File(root, "models").apply { mkdirs() }
+        val files = mapOf(
+            "tree-oak.glb" to "packs/nature-kit/tree-oak.glb",
+            "tree-detailed.glb" to "packs/nature-kit/tree-detailed.glb",
+            "tree-pine.glb" to "packs/nature-kit/tree-pinetallb-detailed.glb",
+            "tree-fall.glb" to "packs/nature-kit/tree-default-fall.glb",
+            "bush.glb" to "packs/nature-kit/plant-bushdetailed.glb",
+            "bush-large.glb" to "packs/nature-kit/plant-bushlarge.glb",
+            "grass-large.glb" to "packs/nature-kit/grass-large.glb",
+            "rock-a.glb" to "packs/nature-kit/rock-largea.glb",
+            "rock-b.glb" to "packs/nature-kit/rock-largec.glb",
+            "rock-c.glb" to "packs/nature-kit/rock-largee.glb",
+            "mushrooms.glb" to "packs/nature-kit/mushroom-redgroup.glb",
+            "flower-purple.glb" to "packs/nature-kit/flower-purpleb.glb",
+            "flower-yellow.glb" to "packs/nature-kit/flower-yellowb.glb",
+            "campfire.glb" to "packs/nature-kit/campfire-stones.glb",
+            "wood-stack.glb" to "packs/nature-kit/log-stacklarge.glb",
+            "pine-dead.glb" to "packs/graveyard-kit/pine-crooked.glb",
+            "crypt.glb" to "packs/graveyard-kit/crypt-large.glb",
+            "lantern.glb" to "packs/graveyard-kit/lantern-glass.glb",
+            "castle-tower.glb" to "packs/castle-kit/tower-square.glb",
+            "castle-gate.glb" to "packs/castle-kit/gate.glb",
+            "npc-male-a.glb" to "packs/mini-characters/character-male-a.glb",
+            "npc-male-b.glb" to "packs/mini-characters/character-male-c.glb",
+            "npc-female-a.glb" to "packs/mini-characters/character-female-b.glb",
+            "npc-female-b.glb" to "packs/mini-characters/character-female-e.glb",
+            "enemy-skeleton.glb" to "packs/graveyard-kit/character-skeleton.glb",
+            "enemy-ghost.glb" to "packs/graveyard-kit/character-ghost.glb"
+        )
+        val base = "https://raw.githubusercontent.com/Hidencod/tge-assets/main/"
+        files.forEach { (name, relative) ->
+            val target = File(modelDir, name)
+            if (!target.exists() || target.length() == 0L) {
+                val connection = java.net.URL(base + relative).openConnection().apply {
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                }
+                connection.getInputStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            check(target.length() > 20) { "Downloaded GLB asset is empty: $name" }
+        }
+        File(root, "ASSET-LICENSE.txt").writeText(
+            "Environment and character GLB models by Kenney, sourced from Hidencod/tge-assets.\\n" +
+            "Licensed CC0 1.0 Universal (public domain dedication).\\n" +
+            "https://creativecommons.org/publicdomain/zero/1.0/\\n" +
+            "Original pack catalogue: https://kenney.nl/assets\\n"
+        )
+        logger.lifecycle("Bundled ${files.size} offline CC0 GLB assets (${modelDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }} bytes).")
     }
 }
 
@@ -155,6 +214,7 @@ val generateAetherAssets by tasks.registering {
 
 android {
     sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
+    sourceSets.getByName("main").assets.srcDir(generatedWorldModels)
     sourceSets.getByName("main").jniLibs.srcDir(generatedJniLibs)
     namespace = "com.cbferz.mushokutensei"
     compileSdk = 35
@@ -218,9 +278,9 @@ android {
     }
 }
 
-tasks.named("preBuild").configure { dependsOn(generateAetherAssets, extractGdxNatives) }
+tasks.named("preBuild").configure { dependsOn(generateAetherAssets, extractGdxNatives, downloadWorldModels) }
 tasks.configureEach {
-    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets)
+    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets, downloadWorldModels)
 }
 
 dependencies {
