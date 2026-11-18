@@ -17,3 +17,15 @@ After obtaining the model through its creator's authorized download, export/conv
 to GLB if necessary and place it at the path above. Keep this attribution with the asset.
 
 The app gracefully uses its built-in adventurer model if rudeus.glb is absent.
+
+OPTIONAL CAST SLOTS
+
+The runtime also recognizes these optional local GLB files:
+  characters/roxy.glb       — Roxy Migurdia
+  characters/sylphie.glb    — Sylphiette
+  characters/eris.glb       — Eris Boreas Greyrat
+
+These files are NOT included in this repository. Add only files you have obtained
+with permission and whose licenses allow inclusion and redistribution in an APK.
+Add each creator, source URL, exact license, and required attribution above before
+shipping. If a file is absent or invalid, the built-in NPC remains available.
