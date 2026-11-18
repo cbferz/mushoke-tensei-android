@@ -76,6 +76,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var jumpRequested = false
     private var grounded = true
     private var verticalSpeed = 0f
+    private var walkClock = 0f
     private var wardTime = 0f
     private var pulseTime = 0f
     private var spellCooldown = 0f
@@ -177,9 +178,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
         val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
         val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-        playerModels.addAll(listOf(body,head,cape,arm))
+        val otherArm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
+        val leg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
+        val otherLeg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
+        val boots=makeBox(.3f,.2f,.38f,Color(.18f,.12f,.1f,1f))
+        val hair=makeSphere(.44f,Color(.22f,.14f,.1f,1f))
+        val belt=makeBox(.76f,.12f,.46f,Color(.55f,.36f,.16f,1f))
+        val pack=makeBox(.38f,.5f,.24f,Color(.45f,.25f,.14f,1f))
+        playerModels.addAll(listOf(body,head,cape,arm,otherArm,leg,otherLeg,boots,hair,belt,pack))
         playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
         playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
+        playerParts.add(ModelInstance(otherArm)); playerParts.add(ModelInstance(leg))
+        playerParts.add(ModelInstance(otherLeg)); playerParts.add(ModelInstance(boots))
+        playerParts.add(ModelInstance(hair)); playerParts.add(ModelInstance(belt))
+        playerParts.add(ModelInstance(pack))
         syncPlayer()
     }
 
@@ -227,6 +239,26 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         props.add(ModelInstance(guideHead).apply{transform.setToTranslation(-5f,1.43f,0f)})
         props.add(ModelInstance(guide).apply{transform.setToTranslation(11f,.7f,4f)})
         props.add(ModelInstance(guideHead).apply{transform.setToTranslation(11f,1.43f,4f)})
+        // Landmark trail: timber bridge, old stone circle, windmill and a glowing portal.
+        val bridgeDeck=makeBox(5.2f,.22f,2.8f,Color(.42f,.28f,.16f,1f))
+        val stone=makeBox(.8f,1.4f,.8f,Color(.36f,.4f,.46f,1f))
+        val portal=makeSphere(2.4f,Color(.12f,.52f,.76f,1f))
+        val blade=makeBox(.22f,3.8f,.22f,Color(.76f,.68f,.48f,1f))
+        val mill=makeBox(2.2f,4.6f,2.2f,Color(.54f,.37f,.24f,1f))
+        playerModels.addAll(listOf(bridgeDeck,stone,portal,blade,mill))
+        props.add(ModelInstance(bridgeDeck).apply{transform.setToTranslation(0f,.35f,-20f)})
+        repeat(4){i->props.add(ModelInstance(stone).apply{transform.setToTranslation(-2.3f+i*1.55f,.7f,-20f)})}
+        props.add(ModelInstance(mill).apply{transform.setToTranslation(24f,2.3f,8f)})
+        repeat(4){i->props.add(ModelInstance(blade).apply{
+            transform.setToTranslation(24f,5.2f,6.8f)
+            transform.rotate(Vector3.Z,i*90f)
+        })}
+        props.add(ModelInstance(portal).apply{transform.setToScaling(.72f,1.25f,.18f);transform.setToTranslation(0f,1.4f,-27f)})
+        // A ring of standing stones marks an optional discovery site.
+        repeat(7){i->
+            val a=i*6.28318f/7f
+            props.add(ModelInstance(stone).apply{transform.setToScaling(.55f,1.2f,.55f);transform.setToTranslation(-22f+cos(a)*3.4f,.8f,22f+sin(a)*3.4f)})
+        }
         staticPropCount=props.size
         rebuildCrystals()
     }
@@ -246,11 +278,23 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     private fun syncPlayer() {
-        if(playerParts.size<4)return
+        if(playerParts.size<11)return
+        val stride=sin(walkClock)*.22f
         playerParts[0].transform.setToTranslation(player.x,.76f+player.y,player.z)
         playerParts[1].transform.setToTranslation(player.x,1.55f+player.y,player.z)
         playerParts[2].transform.setToTranslation(player.x,.9f+player.y,player.z+.27f)
         playerParts[3].transform.setToTranslation(player.x+.48f,.86f+player.y,player.z)
+        playerParts[3].transform.rotate(Vector3.X,stride*55f)
+        playerParts[4].transform.setToTranslation(player.x-.48f,.86f+player.y,player.z)
+        playerParts[4].transform.rotate(Vector3.X,-stride*55f)
+        playerParts[5].transform.setToTranslation(player.x-.2f,.24f+player.y,player.z)
+        playerParts[5].transform.rotate(Vector3.X,-stride*45f)
+        playerParts[6].transform.setToTranslation(player.x+.2f,.24f+player.y,player.z)
+        playerParts[6].transform.rotate(Vector3.X,stride*45f)
+        playerParts[7].transform.setToTranslation(player.x,.08f+player.y,player.z)
+        playerParts[8].transform.setToTranslation(player.x,1.76f+player.y,player.z-.03f)
+        playerParts[9].transform.setToTranslation(player.x,.38f+player.y,player.z)
+        playerParts[10].transform.setToTranslation(player.x,.98f+player.y,player.z+.42f)
     }
 
     private fun updateStick(x:Float,y:Float) {
@@ -283,6 +327,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(Gdx.input.isKeyPressed(Input.Keys.D)||Gdx.input.isKeyPressed(Input.Keys.RIGHT))s+=1f
         if(Gdx.input.isKeyPressed(Input.Keys.A)||Gdx.input.isKeyPressed(Input.Keys.LEFT))s-=1f
         val v=Vector2(s,f); if(v.len2()>1f)v.nor()
+        if(v.len2()>.01f)walkClock+=dt*(if(running)13f else 8f) else walkClock*=.88f
         val a=Math.toRadians(yaw.toDouble()).toFloat()
         val speed=if(running)5.5f else 3.25f
         val dx=(cos(a)*v.x-sin(a)*v.y)*speed*dt
