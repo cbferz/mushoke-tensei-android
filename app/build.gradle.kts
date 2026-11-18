@@ -32,12 +32,16 @@ val gdxNatives by configurations.creating
 // Extract classifier-JAR native libraries into Android jniLibs/<abi>/ before packaging.
 val extractGdxNatives by tasks.registering(Sync::class) {
     from({
-        gdxNatives.map { archive ->
-            zipTree(archive).matching { include("lib/**/*.so") }
+        gdxNatives.files.map { archive ->
+            zipTree(archive).matching { include("**/*.so") }
         }
     })
     eachFile {
-        path = path.removePrefix("lib/")
+        val parts = path.split("/")
+        val abiIndex = parts.indexOfFirst {
+            it == "armeabi-v7a" || it == "arm64-v8a" || it == "x86" || it == "x86_64"
+        }
+        if (abiIndex >= 0) path = parts.drop(abiIndex).joinToString("/")
     }
     includeEmptyDirs = false
     into(generatedJniLibs)
