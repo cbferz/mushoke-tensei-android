@@ -40,7 +40,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val sun = DirectionalLight()
     private val camera = PerspectiveCamera(67f, 1f, 1f)
     private val builder = ModelBuilder()
-    private val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
+    private val usage = VertexAttributes.Usage.Position.toLong() or
+        VertexAttributes.Usage.Normal.toLong() or VertexAttributes.Usage.TextureCoordinates.toLong()
     private val terrain = Terrain(builder, usage)
     private val audio = AudioManager()
     private val hud = SpriteBatch()
