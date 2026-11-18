@@ -423,8 +423,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             dialogueText = lines[step % lines.size]
             dialogueSteps[name] = step + 1
             dialogueVisible = true
-            noticeTime = 12f
             notify("$name is talking.")
+            noticeTime = 12f
             return
         }
         if(p.dst2(5f,1f)<10f){
