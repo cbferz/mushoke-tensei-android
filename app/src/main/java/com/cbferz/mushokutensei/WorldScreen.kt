@@ -54,7 +54,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedCharacter(val asset: SceneAsset, val scene: Scene)
+    private data class LoadedEnvironment(
+        val asset: SceneAsset,
+        val prototype: Scene,
+        val instances: MutableList<Scene> = mutableListOf()
+    )
     private val animeCharacters = linkedMapOf<String, LoadedCharacter>()
+    private val environmentAssets = linkedMapOf<String, LoadedEnvironment>()
     private val characterFiles = listOf(
         Triple("Rudeus Greyrat", "characters/rudeus.glb", Vector3(-5f, 0f, -3.5f)),
         Triple("Roxy Migurdia", "characters/roxy.glb", Vector3(5f, 0f, 1f)),
@@ -212,6 +218,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         buildPlayer()
         buildVillage()
         loadLicensedCharacterAssets()
+        loadEnvironmentAssets()
         terrain.update(player)
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
@@ -243,6 +250,109 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 Gdx.app.log("AetherValley", "Keeping built-in NPC fallback for $name")
             }
         }
+    }
+
+
+    /** Loads CC0 environment models and scatters them as reusable world instances. */
+    private fun loadEnvironmentAssets() {
+        val definitions = listOf(
+            Triple("oak", "models/tree-oak.glb", 5.0f),
+            Triple("pine", "models/tree-pine.glb", 5.4f),
+            Triple("detailedTree", "models/tree-detailed.glb", 5.2f),
+            Triple("autumnTree", "models/tree-fall.glb", 4.8f),
+            Triple("bush", "models/bush.glb", 1.8f),
+            Triple("largeBush", "models/bush-large.glb", 2.2f),
+            Triple("grass", "models/grass-large.glb", 1.1f),
+            Triple("rockA", "models/rock-a.glb", 1.5f),
+            Triple("rockB", "models/rock-b.glb", 1.3f),
+            Triple("rockC", "models/rock-c.glb", 1.2f),
+            Triple("mushrooms", "models/mushrooms.glb", 1.1f),
+            Triple("purpleFlower", "models/flower-purple.glb", .8f),
+            Triple("yellowFlower", "models/flower-yellow.glb", .8f),
+            Triple("campfire", "models/campfire.glb", 1.2f),
+            Triple("woodStack", "models/wood-stack.glb", 1.2f),
+            Triple("deadPine", "models/pine-dead.glb", 4.6f),
+            Triple("crypt", "models/crypt.glb", 1.7f),
+            Triple("lantern", "models/lantern.glb", 1.4f),
+            Triple("castleTower", "models/castle-tower.glb", 2.8f),
+            Triple("castleGate", "models/castle-gate.glb", 1.8f)
+        )
+        definitions.forEach { (key, path, targetHeight) ->
+            val file = Gdx.files.internal(path)
+            if (!file.exists()) return@forEach
+            try {
+                val asset = GLBLoader().load(file)
+                val prototype = Scene(asset.scene)
+                val bounds = BoundingBox()
+                prototype.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight().coerceAtLeast(.01f)
+                environmentAssets[key] = LoadedEnvironment(asset, prototype)
+                Gdx.app.log("AetherValley", "Loaded world model $key (height=$sourceHeight)")
+            } catch (error: Exception) {
+                Gdx.app.error("AetherValley", "Could not load world model $path", error)
+            }
+        }
+
+        val random = Random(20261118L)
+        fun scatter(key: String, count: Int, minRadius: Float, maxRadius: Float, targetHeight: Float) {
+            val loaded = environmentAssets[key] ?: return
+            repeat(count) {
+                var x: Float
+                var z: Float
+                var attempts = 0
+                do {
+                    val angle = random.nextFloat() * 6.2831855f
+                    val radius = minRadius + random.nextFloat() * (maxRadius - minRadius)
+                    x = cos(angle) * radius
+                    z = sin(angle) * radius
+                    attempts++
+                } while (attempts < 18 && abs(x) < 18f && abs(z) < 18f)
+                val instance = Scene(loaded.asset.scene)
+                val bounds = BoundingBox()
+                instance.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight().coerceAtLeast(.01f)
+                val scale = targetHeight / sourceHeight * (.82f + random.nextFloat() * .36f)
+                instance.modelInstance.transform.setToScaling(scale, scale, scale)
+                instance.modelInstance.transform.rotate(Vector3.Y, random.nextFloat() * 360f)
+                instance.modelInstance.transform.setTranslation(x, 0f, z)
+                loaded.instances.add(instance)
+            }
+        }
+
+        // Dense but walkable forest belt; the village center remains unobstructed.
+        scatter("oak", 15, 22f, 54f, 5f)
+        scatter("pine", 17, 22f, 58f, 5.4f)
+        scatter("detailedTree", 10, 24f, 48f, 5.2f)
+        scatter("autumnTree", 7, 28f, 56f, 4.8f)
+        scatter("bush", 22, 18f, 43f, 1.8f)
+        scatter("largeBush", 13, 20f, 48f, 2.2f)
+        scatter("grass", 36, 17f, 42f, 1.1f)
+        scatter("rockA", 12, 20f, 52f, 1.5f)
+        scatter("rockB", 10, 22f, 50f, 1.3f)
+        scatter("rockC", 9, 18f, 44f, 1.2f)
+        scatter("mushrooms", 10, 20f, 42f, 1.1f)
+        scatter("purpleFlower", 14, 17f, 39f, .8f)
+        scatter("yellowFlower", 14, 17f, 39f, .8f)
+        scatter("deadPine", 5, 38f, 58f, 4.6f)
+
+        fun place(key: String, x: Float, z: Float, targetHeight: Float, yawDegrees: Float = 0f) {
+            val loaded = environmentAssets[key] ?: return
+            val instance = Scene(loaded.asset.scene)
+            val bounds = BoundingBox()
+            instance.modelInstance.calculateBoundingBox(bounds)
+            val scale = targetHeight / bounds.getHeight().coerceAtLeast(.01f)
+            instance.modelInstance.transform.setToScaling(scale, scale, scale)
+            instance.modelInstance.transform.rotate(Vector3.Y, yawDegrees)
+            instance.modelInstance.transform.setTranslation(x, 0f, z)
+            loaded.instances.add(instance)
+        }
+        place("crypt", -36f, 34f, 7f)
+        place("castleTower", 43f, -31f, 11f)
+        place("castleGate", 38f, -31f, 5f)
+        place("campfire", -25f, 28f, 1.2f)
+        place("woodStack", -27f, 27f, 1.4f)
+        place("lantern", -24f, 28f, 2.4f)
+        Gdx.app.log("AetherValley", "Environment instances: ${environmentAssets.values.sumOf { it.instances.size }}")
     }
 
     private fun makeBox(w:Float,h:Float,d:Float,c:Color):Model =
@@ -584,6 +694,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             character.scene.animationController?.update(dt)
             models.render(character.scene, env)
         }
+        environmentAssets.values.forEach { loaded ->
+            loaded.instances.forEach { instance ->
+                if (instance.modelInstance.transform.getTranslation(Vector3()).dst2(player) < 72f * 72f) {
+                    models.render(instance, env)
+                }
+            }
+        }
         props.forEach{models.render(it,env)}
         playerParts.forEach{models.render(it,env)}
         models.end()
@@ -690,6 +807,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
         animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
+        environmentAssets.values.forEach { it.asset.dispose() }; environmentAssets.clear()
     }
 }
 
