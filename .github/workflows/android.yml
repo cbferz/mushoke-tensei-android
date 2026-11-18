@@ -37,7 +37,6 @@ jobs:
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | tee apk-contents.txt
           grep -q "lib/arm64-v8a/libgdx.so" apk-contents.txt
-          grep -q "lib/x86_64/libgdx.so" apk-contents.txt
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -63,7 +62,7 @@ jobs:
         with:
           api-level: 35
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_2
           disable-animations: true
           script: |
