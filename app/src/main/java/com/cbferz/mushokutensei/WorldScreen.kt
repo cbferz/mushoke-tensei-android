@@ -20,6 +20,10 @@ import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Vector2
+import com.badlogic.gdx.math.collision.BoundingBox
+import net.mgsx.gltf.loaders.glb.GLBLoader
+import net.mgsx.gltf.scene3d.scene.Scene
+import net.mgsx.gltf.scene3d.scene.SceneAsset
 import com.badlogic.gdx.math.Vector3
 import java.util.Random
 import kotlin.math.cos
@@ -44,6 +48,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val playerParts = mutableListOf<ModelInstance>()
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
+    private var rudeusAsset: SceneAsset? = null
+    private var rudeusScene: Scene? = null
     private val crystals = listOf(Vector2(3f,-5f), Vector2(13f,2f), Vector2(-9f,8f), Vector2(-15f,-8f), Vector2(19f,-12f), Vector2(1f,17f))
     private val moonflowers = listOf(Vector2(-17f,5f), Vector2(18f,13f), Vector2(-22f,-18f))
     private val runestones = listOf(Vector2(23f,-5f), Vector2(-25f,15f), Vector2(7f,24f))
@@ -163,9 +169,38 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         env.add(sun.set(1f,.92f,.78f,-.5f,-.8f,-.25f))
         buildPlayer()
         buildVillage()
+        loadLicensedCharacterAssets()
         terrain.update(player)
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
+    }
+
+    /**
+     * Optional fan-made character models are stored as GLB files under assets/characters.
+     * The game remains playable when no external model has been installed.
+     */
+    private fun loadLicensedCharacterAssets() {
+        val file = Gdx.files.internal("characters/rudeus.glb")
+        if (!file.exists()) return
+        try {
+            val asset = GLBLoader().load(file)
+            val scene = Scene(asset.scene)
+            val bounds = BoundingBox()
+            scene.modelInstance.calculateBoundingBox(bounds)
+            val modelHeight = bounds.getHeight()
+            val scale = if (modelHeight > 0.001f) 1.8f / modelHeight else 1f
+            scene.modelInstance.transform.setToScaling(scale, scale, scale)
+            scene.modelInstance.transform.setTranslation(-5f, 0f, -3.5f)
+            if (scene.modelInstance.animations.size > 0) {
+                scene.animationController?.setAnimation(scene.modelInstance.animations.first().id, -1)
+            }
+            rudeusAsset = asset
+            rudeusScene = scene
+            notify("Rudeus Greyrat joined the village.")
+        } catch (error: Exception) {
+            Gdx.app.error("AetherValley", "Could not load characters/rudeus.glb", error)
+            notify("Character model could not be loaded; using the built-in adventurer.")
+        }
     }
 
     private fun makeBox(w:Float,h:Float,d:Float,c:Color):Model =
@@ -444,6 +479,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         updateCamera(Gdx.graphics.width,Gdx.graphics.height)
         models.begin(camera)
         terrain.render(models,env)
+        rudeusScene?.let { scene -> scene.animationController?.update(dt); models.render(scene,env) }
         props.forEach{models.render(it,env)}
         playerParts.forEach{models.render(it,env)}
         models.end()
@@ -533,6 +569,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(disposed)return
         disposed=true;saveGame();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
+        rudeusAsset?.dispose();rudeusAsset=null;rudeusScene=null
     }
 }
 
