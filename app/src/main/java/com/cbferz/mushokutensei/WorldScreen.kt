@@ -83,7 +83,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var cameraDistance = 7f
     private val stick = Vector2()
     private val stickCenter = Vector2()
-    private val stickRadius = 72f
+    private var stickRadius = 64f
+    private var lookSensitivity = 0.24f
     private var movePointer = -1
     private var lookPointer = -1
     private var runPointer = -1
@@ -115,66 +116,90 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         override fun touchDown(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
             val x = sx.toFloat()
             val y = Gdx.graphics.height - sy.toFloat()
-            activePointers.add(pointer)
             val w = Gdx.graphics.width.toFloat()
             val h = Gdx.graphics.height.toFloat()
-            if (x < w * .42f && y < h * .58f && movePointer == -1) {
-                movePointer = pointer
-                stickCenter.set(w * .14f, h * .18f)
-                updateStick(x,y)
-            } else if (x > w * .56f) {
-                when {
-                    hit(x,y,.87f,.18f) -> jumpRequested = true
-                    hit(x,y,.87f,.39f) -> { running = true; runPointer = pointer }
-                    hit(x,y,.87f,.60f) -> interact()
-                    hit(x,y,.87f,.81f) -> castWard()
-                    hit(x,y,.72f,.81f) -> castPulse()
-                    hit(x,y,.57f,.81f) -> usePotion()
-                    hit(x,y,.96f,.94f) -> questVisible = !questVisible
-                    hit(x,y,.84f,.94f) -> inventoryVisible = !inventoryVisible
-                    hit(x,y,.72f,.94f) -> mapVisible = !mapVisible
-                    else -> { lookPointer = pointer; lastX=x; lastY=y }
+            activePointers.add(pointer)
+            stickRadius = (minOf(w, h) * 0.105f).coerceIn(44f, 78f)
+            when {
+                x < w * 0.43f && y < h * 0.66f && movePointer == -1 -> {
+                    movePointer = pointer
+                    // Dynamic joystick: place its base exactly where the player touches.
+                    stickCenter.set(
+                        x.coerceIn(stickRadius + 8f, w * 0.43f - stickRadius),
+                        y.coerceIn(stickRadius + 8f, h * 0.66f - stickRadius)
+                    )
+                    updateStick(x, y)
                 }
-            } else if (x < w*.25f && y < h*.22f) inventoryVisible = !inventoryVisible
-            return true
-        }
-        override fun touchDragged(sx:Int, sy:Int, pointer:Int):Boolean {
-            val x=sx.toFloat(); val y=Gdx.graphics.height-sy.toFloat()
-            if(pointer==movePointer) updateStick(x,y)
-            if(pointer==lookPointer) {
-                yaw=(yaw-(x-lastX)*.24f)%360f
-                pitch=(pitch+(y-lastY)*.15f).coerceIn(10f,48f)
-                lastX=x; lastY=y
+                hit(x, y, .87f, .18f) -> jumpRequested = true
+                hit(x, y, .87f, .39f) -> { running = true; runPointer = pointer }
+                hit(x, y, .87f, .60f) -> interact()
+                hit(x, y, .87f, .81f) -> castWard()
+                hit(x, y, .72f, .81f) -> castPulse()
+                hit(x, y, .57f, .81f) -> usePotion()
+                hit(x, y, .96f, .94f) -> questVisible = !questVisible
+                hit(x, y, .84f, .94f) -> inventoryVisible = !inventoryVisible
+                hit(x, y, .72f, .94f) -> mapVisible = !mapVisible
+                x > w * .46f && y > h * .29f -> {
+                    lookPointer = pointer
+                    lastX = x
+                    lastY = y
+                }
+                else -> return false
             }
             return true
         }
-        override fun touchUp(sx:Int,sy:Int,pointer:Int,button:Int):Boolean {
-            activePointers.remove(pointer)
-            if(pointer==movePointer){movePointer=-1;stick.setZero()}
-            if(pointer==lookPointer) lookPointer=-1
-            if(pointer==runPointer){runPointer=-1;running=false}
-            if(activePointers.isEmpty()) running=false
+
+        override fun touchDragged(sx: Int, sy: Int, pointer: Int): Boolean {
+            val x = sx.toFloat()
+            val y = Gdx.graphics.height - sy.toFloat()
+            if (pointer == movePointer) updateStick(x, y)
+            if (pointer == lookPointer) {
+                val w = Gdx.graphics.width.toFloat().coerceAtLeast(1f)
+                val h = Gdx.graphics.height.toFloat().coerceAtLeast(1f)
+                yaw = (yaw - (x - lastX) * lookSensitivity * (1080f / w).coerceIn(.65f, 1.5f)) % 360f
+                pitch = (pitch + (y - lastY) * .13f * (1920f / h).coerceIn(.65f, 1.5f)).coerceIn(12f, 44f)
+                lastX = x
+                lastY = y
+            }
             return true
         }
-        override fun keyDown(key:Int):Boolean {
-            when(key) {
-                Input.Keys.ESCAPE,Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
-                Input.Keys.SPACE -> jumpRequested=true
-                Input.Keys.SHIFT_LEFT,Input.Keys.SHIFT_RIGHT -> running=true
+
+        override fun touchUp(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
+            activePointers.remove(pointer)
+            if (pointer == movePointer) {
+                movePointer = -1
+                stick.setZero()
+            }
+            if (pointer == lookPointer) lookPointer = -1
+            if (pointer == runPointer) {
+                runPointer = -1
+                running = false
+            }
+            return true
+        }
+
+        override fun keyDown(key: Int): Boolean {
+            when (key) {
+                Input.Keys.ESCAPE, Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
+                Input.Keys.SPACE -> jumpRequested = true
+                Input.Keys.SHIFT_LEFT, Input.Keys.SHIFT_RIGHT -> running = true
                 Input.Keys.E -> interact()
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
-                Input.Keys.I -> inventoryVisible=!inventoryVisible
-                Input.Keys.J -> questVisible=!questVisible
+                Input.Keys.I -> inventoryVisible = !inventoryVisible
+                Input.Keys.J -> questVisible = !questVisible
             }
             return false
         }
-        override fun keyUp(key:Int):Boolean {
-            if(key==Input.Keys.SHIFT_LEFT || key==Input.Keys.SHIFT_RIGHT) running=false
+
+        override fun keyUp(key: Int): Boolean {
+            if (key == Input.Keys.SHIFT_LEFT || key == Input.Keys.SHIFT_RIGHT) running = false
             return false
         }
-        override fun scrolled(x:Float,y:Float):Boolean {
-            cameraDistance=(cameraDistance+y*.6f).coerceIn(4f,11f); return true
+
+        override fun scrolled(x: Float, y: Float): Boolean {
+            cameraDistance = (cameraDistance + y * .55f).coerceIn(3.5f, 10f)
+            return true
         }
     }
 
@@ -349,27 +374,42 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         playerParts[10].transform.setToTranslation(player.x,.98f+player.y,player.z+.42f)
     }
 
-    private fun updateStick(x:Float,y:Float) {
-        stick.set(x-stickCenter.x,y-stickCenter.y)
-        if(stick.len2()>stickRadius*stickRadius)stick.setLength(stickRadius)
-        stick.scl(1f/stickRadius)
-    }
-    private fun hit(x:Float,y:Float,nx:Float,ny:Float):Boolean {
-        val dx=x-Gdx.graphics.width*nx; val dy=y-Gdx.graphics.height*ny
-        return dx*dx+dy*dy<60f*60f
+    private fun updateStick(x: Float, y: Float) {
+        stick.set(x - stickCenter.x, y - stickCenter.y)
+        if (stick.len2() > stickRadius * stickRadius) stick.setLength(stickRadius)
+        stick.scl(1f / stickRadius)
     }
 
-    private fun updateCamera(w:Int,h:Int) {
-        if(w<=0||h<=0)return
-        camera.viewportWidth=w.toFloat(); camera.viewportHeight=h.toFloat()
-        camera.near=.1f; camera.far=180f
-        val yr=Math.toRadians(yaw.toDouble()).toFloat()
-        val pr=Math.toRadians(pitch.toDouble()).toFloat()
-        val horizontal=cameraDistance*cos(pr)
-        camera.position.set(player.x+sin(yr)*horizontal,
-            player.y+1.25f+sin(pr)*cameraDistance,player.z+cos(yr)*horizontal)
-        camera.lookAt(player.x,player.y+.95f,player.z)
-        camera.up.set(Vector3.Y); camera.update()
+    private fun hit(x: Float, y: Float, nx: Float, ny: Float): Boolean {
+        val dx = x - Gdx.graphics.width * nx
+        val dy = y - Gdx.graphics.height * ny
+        val radius = (minOf(Gdx.graphics.width, Gdx.graphics.height) * .062f).coerceIn(38f, 66f)
+        return dx * dx + dy * dy <= radius * radius
+    }
+
+    private fun updateCamera(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        camera.viewportWidth = w.toFloat()
+        camera.viewportHeight = h.toFloat()
+        camera.near = .1f
+        camera.far = 220f
+        camera.fieldOfView = 64f
+        val yr = Math.toRadians(yaw.toDouble()).toFloat()
+        val pr = Math.toRadians(pitch.toDouble()).toFloat()
+        val horizontal = cameraDistance * cos(pr)
+        val desired = Vector3(
+            player.x + sin(yr) * horizontal,
+            player.y + 1.35f + sin(pr) * cameraDistance,
+            player.z + cos(yr) * horizontal
+        )
+        if (camera.position.isZero) camera.position.set(desired)
+        else {
+            val blend = (Gdx.graphics.deltaTime * 9f).coerceIn(.06f, 1f)
+            camera.position.lerp(desired, blend)
+        }
+        camera.lookAt(player.x, player.y + 1.05f, player.z)
+        camera.up.set(Vector3.Y)
+        camera.update()
     }
 
     private fun move(dt:Float) {
@@ -561,8 +601,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
         shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
         shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
-        shapes.color=Color(.025f,.045f,.075f,.7f);shapes.circle(w*.14f,h*.18f,stickRadius+12f)
-        shapes.color=Color(.38f,.66f,.76f,.82f);shapes.circle(w*.14f+stick.x*stickRadius,h*.18f+stick.y*stickRadius,26f)
+        val joyX = if (movePointer >= 0) stickCenter.x else w * .14f
+        val joyY = if (movePointer >= 0) stickCenter.y else h * .18f
+        shapes.color=Color(.025f,.045f,.075f,.62f);shapes.circle(joyX,joyY,stickRadius+12f)
+        shapes.color=Color(.38f,.66f,.76f,.88f);shapes.circle(joyX+stick.x*stickRadius,joyY+stick.y*stickRadius,stickRadius*.36f)
         action(w*.87f,h*.18f);action(w*.87f,h*.39f);action(w*.87f,h*.60f)
         action(w*.87f,h*.81f);action(w*.72f,h*.81f);action(w*.57f,h*.81f)
         if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
