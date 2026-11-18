@@ -423,6 +423,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             dialogueText = lines[step % lines.size]
             dialogueSteps[name] = step + 1
             dialogueVisible = true
+            noticeTime = 12f
             notify("$name is talking.")
             return
         }
@@ -567,6 +568,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 if(px>w*.78f&&px<w*.95f&&py>h*.60f&&py<h*.88f)shapes.circle(px,py,3f)
             }
         }
+        if (dialogueVisible) {
+            shapes.color = Color(.018f,.035f,.065f,.94f)
+            shapes.rect(w*.22f,h*.055f,w*.56f,h*.16f)
+            shapes.color = Color(.28f,.72f,.9f,1f)
+            shapes.rect(w*.22f,h*.205f,w*.56f,3f)
+        }
         shapes.end()
         hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
         font.color=Color.WHITE;font.data.setScale(1f)
@@ -604,14 +611,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.draw(hud,"You are the gold marker",w*.78f,h*.585f)
         }
         if (dialogueVisible) {
-            shapes.end()
-            shapes.begin(ShapeRenderer.ShapeType.Filled)
-            shapes.color = Color(.018f,.035f,.065f,.94f)
-            shapes.rect(w*.22f,h*.055f,w*.56f,h*.16f)
-            shapes.color = Color(.28f,.72f,.9f,1f)
-            shapes.rect(w*.22f,h*.205f,w*.56f,3f)
-            shapes.end()
-            hud.projectionMatrix.setToOrtho2D(0f,0f,w,h)
             font.color = Color(.55f,.84f,1f,1f); font.data.setScale(.82f)
             font.draw(hud,dialogueSpeaker,w*.245f,h*.175f)
             font.color = Color.WHITE; font.data.setScale(.78f)
