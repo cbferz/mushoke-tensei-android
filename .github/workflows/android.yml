@@ -33,6 +33,12 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Verify libGDX native libraries are inside APK
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | tee apk-contents.txt
+          grep -q "lib/arm64-v8a/libgdx.so" apk-contents.txt
+          grep -q "lib/x86_64/libgdx.so" apk-contents.txt
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -40,6 +46,43 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  emulator-smoke-test:
+    name: Launch game on Android emulator
+    needs: build-debug
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: mushoke-tensei-debug
+          path: app-apk
+
+      - name: Install and launch on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install app-apk/app-debug.apk
+            adb logcat -c
+            adb shell am start -n com.cbferz.mushokutensei.debug/com.cbferz.mushokutensei.MainActivity
+            sleep 8
+            if ! adb shell pidof com.cbferz.mushokutensei.debug; then
+              adb logcat -d -v threadtime
+              exit 1
+            fi
+            adb shell input tap 960 826
+            sleep 25
+            if ! adb shell pidof com.cbferz.mushokutensei.debug; then
+              adb logcat -d -v threadtime
+              exit 1
+            fi
+            adb logcat -d -v threadtime > emulator-smoke-log.txt
+            echo "App remained alive after startup and entering the game."
 
   build-release:
     name: Build signed release APK
