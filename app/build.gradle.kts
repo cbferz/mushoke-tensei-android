@@ -168,7 +168,10 @@ android {\n    sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
     }
 }
 
-tasks.named("preBuild").configure { dependsOn(generateAetherAssets) }\n\ndependencies {
+tasks.named("preBuild").configure { dependsOn(generateAetherAssets) }
+tasks.configureEach {
+    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets)
+}\n\ndependencies {
     implementation("com.badlogicgames.gdx:gdx:$gdxVersion")
     implementation("com.badlogicgames.gdx:gdx-backend-android:$gdxVersion")
     implementation("com.github.mgsx-dev.gdx-gltf:gltf:2.3.0")
