@@ -709,15 +709,22 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
             texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
             textures.add(texture)
         }
-        fun material(index: Int) = Material(TextureAttribute.createDiffuse(textures[index]))
-        models.add(builder.createBox(1f,.35f,1f,material(0),usage))
-        models.add(builder.createBox(.42f,1.8f,.42f,material(1),usage))
-        models.add(builder.createSphere(2.2f,2.2f,2.2f,16,16,material(2),usage))
-        models.add(builder.createBox(.9f,.7f,.8f,material(3),usage))
-        models.add(builder.createBox(2.5f,.16f,2.5f,material(4),usage))
-        models.add(builder.createSphere(1.25f,1.25f,1.25f,14,14,material(2),usage))
-        models.add(builder.createBox(.55f,.18f,.55f,material(5),usage))
-        models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6),usage))
+        fun material(index: Int, repeat: Float = 1f): Material {
+            val diffuse = TextureAttribute.createDiffuse(textures[index])
+            diffuse.scaleU = repeat
+            diffuse.scaleV = repeat
+            return Material(diffuse)
+        }
+        // Terrain chunks are 28 metres wide; repeat the albedo instead of stretching
+        // one tiny tile over the whole chunk.
+        models.add(builder.createBox(1f,.35f,1f,material(0, 7f),usage))
+        models.add(builder.createBox(.42f,1.8f,.42f,material(1, 2f),usage))
+        models.add(builder.createSphere(2.2f,2.2f,2.2f,16,16,material(2, 2f),usage))
+        models.add(builder.createBox(.9f,.7f,.8f,material(3, 2f),usage))
+        models.add(builder.createBox(2.5f,.16f,2.5f,material(4, 5f),usage))
+        models.add(builder.createSphere(1.25f,1.25f,1.25f,14,14,material(2, 2f),usage))
+        models.add(builder.createBox(.55f,.18f,.55f,material(5, 2f),usage))
+        models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6, 1f),usage))
     }
     fun update(p:Vector3){
         val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt();val keep=mutableSetOf<Long>()
