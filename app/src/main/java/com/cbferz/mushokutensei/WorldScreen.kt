@@ -843,6 +843,10 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
         models.add(builder.createSphere(1.25f,1.25f,1.25f,14,14,material(2, 2f),usage))
         models.add(builder.createBox(.55f,.18f,.55f,material(5, 2f),usage))
         models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6, 1f),usage))
+        // Low-poly conifer/oak silhouettes: a tapered trunk and layered crowns.
+        models.add(builder.createCylinder(.62f, 2.35f, .62f, 10, Material(TextureAttribute.createDiffuse(textures[1])), usage))
+        models.add(builder.createCone(3.7f, 3.2f, 3.7f, 9, Material(TextureAttribute.createDiffuse(textures[2])), usage))
+        models.add(builder.createCone(2.8f, 2.8f, 2.8f, 9, Material(TextureAttribute.createDiffuse(textures[2])), usage))
     }
     fun update(p:Vector3){
         val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt();val keep=mutableSetOf<Long>()
@@ -859,9 +863,20 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
             if(kotlin.math.abs(x)<12f&&kotlin.math.abs(z)<14f)return@repeat
             val kind=r.nextFloat()
             if(kind<.62f){
-                objects.add(ModelInstance(models[1]).apply{transform.setToTranslation(x,.9f,z)})
-                objects.add(ModelInstance(models[2]).apply{transform.setToTranslation(x,2.7f,z)})
-                blockers.add(Vector2(x,z) to 1.05f)
+                val scale = .82f + r.nextFloat() * .52f
+                objects.add(ModelInstance(models[8]).apply {
+                    transform.setToScaling(scale, scale, scale)
+                    transform.setTranslation(x, 1.12f * scale, z)
+                })
+                objects.add(ModelInstance(models[9]).apply {
+                    transform.setToScaling(scale, scale, scale)
+                    transform.setTranslation(x, 2.45f * scale, z)
+                })
+                objects.add(ModelInstance(models[10]).apply {
+                    transform.setToScaling(scale, scale, scale)
+                    transform.setTranslation(x, 3.55f * scale, z)
+                })
+                blockers.add(Vector2(x,z) to 1.05f * scale)
             }else if(kind<.82f){
                 objects.add(ModelInstance(models[3]).apply{transform.setToTranslation(x,.35f,z)})
                 blockers.add(Vector2(x,z) to .7f)
