@@ -54,7 +54,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedCharacter(val asset: SceneAsset, val scene: Scene)
+    private data class LoadedEnvironment(
+        val asset: SceneAsset,
+        val prototype: Scene,
+        val instances: MutableList<Scene> = mutableListOf()
+    )
     private val animeCharacters = linkedMapOf<String, LoadedCharacter>()
+    private val environmentAssets = linkedMapOf<String, LoadedEnvironment>()
     private val characterFiles = listOf(
         Triple("Rudeus Greyrat", "characters/rudeus.glb", Vector3(-5f, 0f, -3.5f)),
         Triple("Roxy Migurdia", "characters/roxy.glb", Vector3(5f, 0f, 1f)),
@@ -83,7 +89,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var cameraDistance = 7f
     private val stick = Vector2()
     private val stickCenter = Vector2()
-    private val stickRadius = 72f
+    private var stickRadius = 64f
+    private var lookSensitivity = 0.24f
     private var movePointer = -1
     private var lookPointer = -1
     private var runPointer = -1
@@ -115,66 +122,90 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         override fun touchDown(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
             val x = sx.toFloat()
             val y = Gdx.graphics.height - sy.toFloat()
-            activePointers.add(pointer)
             val w = Gdx.graphics.width.toFloat()
             val h = Gdx.graphics.height.toFloat()
-            if (x < w * .42f && y < h * .58f && movePointer == -1) {
-                movePointer = pointer
-                stickCenter.set(w * .14f, h * .18f)
-                updateStick(x,y)
-            } else if (x > w * .56f) {
-                when {
-                    hit(x,y,.87f,.18f) -> jumpRequested = true
-                    hit(x,y,.87f,.39f) -> { running = true; runPointer = pointer }
-                    hit(x,y,.87f,.60f) -> interact()
-                    hit(x,y,.87f,.81f) -> castWard()
-                    hit(x,y,.72f,.81f) -> castPulse()
-                    hit(x,y,.57f,.81f) -> usePotion()
-                    hit(x,y,.96f,.94f) -> questVisible = !questVisible
-                    hit(x,y,.84f,.94f) -> inventoryVisible = !inventoryVisible
-                    hit(x,y,.72f,.94f) -> mapVisible = !mapVisible
-                    else -> { lookPointer = pointer; lastX=x; lastY=y }
+            activePointers.add(pointer)
+            stickRadius = (minOf(w, h) * 0.105f).coerceIn(44f, 78f)
+            when {
+                x < w * 0.43f && y < h * 0.66f && movePointer == -1 -> {
+                    movePointer = pointer
+                    // Dynamic joystick: place its base exactly where the player touches.
+                    stickCenter.set(
+                        x.coerceIn(stickRadius + 8f, w * 0.43f - stickRadius),
+                        y.coerceIn(stickRadius + 8f, h * 0.66f - stickRadius)
+                    )
+                    updateStick(x, y)
                 }
-            } else if (x < w*.25f && y < h*.22f) inventoryVisible = !inventoryVisible
-            return true
-        }
-        override fun touchDragged(sx:Int, sy:Int, pointer:Int):Boolean {
-            val x=sx.toFloat(); val y=Gdx.graphics.height-sy.toFloat()
-            if(pointer==movePointer) updateStick(x,y)
-            if(pointer==lookPointer) {
-                yaw=(yaw-(x-lastX)*.24f)%360f
-                pitch=(pitch+(y-lastY)*.15f).coerceIn(10f,48f)
-                lastX=x; lastY=y
+                hit(x, y, .87f, .18f) -> jumpRequested = true
+                hit(x, y, .87f, .39f) -> { running = true; runPointer = pointer }
+                hit(x, y, .87f, .60f) -> interact()
+                hit(x, y, .87f, .81f) -> castWard()
+                hit(x, y, .72f, .81f) -> castPulse()
+                hit(x, y, .57f, .81f) -> usePotion()
+                hit(x, y, .96f, .94f) -> questVisible = !questVisible
+                hit(x, y, .84f, .94f) -> inventoryVisible = !inventoryVisible
+                hit(x, y, .72f, .94f) -> mapVisible = !mapVisible
+                x > w * .46f && y > h * .29f -> {
+                    lookPointer = pointer
+                    lastX = x
+                    lastY = y
+                }
+                else -> return false
             }
             return true
         }
-        override fun touchUp(sx:Int,sy:Int,pointer:Int,button:Int):Boolean {
-            activePointers.remove(pointer)
-            if(pointer==movePointer){movePointer=-1;stick.setZero()}
-            if(pointer==lookPointer) lookPointer=-1
-            if(pointer==runPointer){runPointer=-1;running=false}
-            if(activePointers.isEmpty()) running=false
+
+        override fun touchDragged(sx: Int, sy: Int, pointer: Int): Boolean {
+            val x = sx.toFloat()
+            val y = Gdx.graphics.height - sy.toFloat()
+            if (pointer == movePointer) updateStick(x, y)
+            if (pointer == lookPointer) {
+                val w = Gdx.graphics.width.toFloat().coerceAtLeast(1f)
+                val h = Gdx.graphics.height.toFloat().coerceAtLeast(1f)
+                yaw = (yaw - (x - lastX) * lookSensitivity * (1080f / w).coerceIn(.65f, 1.5f)) % 360f
+                pitch = (pitch + (y - lastY) * .13f * (1920f / h).coerceIn(.65f, 1.5f)).coerceIn(12f, 44f)
+                lastX = x
+                lastY = y
+            }
             return true
         }
-        override fun keyDown(key:Int):Boolean {
-            when(key) {
-                Input.Keys.ESCAPE,Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
-                Input.Keys.SPACE -> jumpRequested=true
-                Input.Keys.SHIFT_LEFT,Input.Keys.SHIFT_RIGHT -> running=true
+
+        override fun touchUp(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
+            activePointers.remove(pointer)
+            if (pointer == movePointer) {
+                movePointer = -1
+                stick.setZero()
+            }
+            if (pointer == lookPointer) lookPointer = -1
+            if (pointer == runPointer) {
+                runPointer = -1
+                running = false
+            }
+            return true
+        }
+
+        override fun keyDown(key: Int): Boolean {
+            when (key) {
+                Input.Keys.ESCAPE, Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
+                Input.Keys.SPACE -> jumpRequested = true
+                Input.Keys.SHIFT_LEFT, Input.Keys.SHIFT_RIGHT -> running = true
                 Input.Keys.E -> interact()
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
-                Input.Keys.I -> inventoryVisible=!inventoryVisible
-                Input.Keys.J -> questVisible=!questVisible
+                Input.Keys.I -> inventoryVisible = !inventoryVisible
+                Input.Keys.J -> questVisible = !questVisible
             }
             return false
         }
-        override fun keyUp(key:Int):Boolean {
-            if(key==Input.Keys.SHIFT_LEFT || key==Input.Keys.SHIFT_RIGHT) running=false
+
+        override fun keyUp(key: Int): Boolean {
+            if (key == Input.Keys.SHIFT_LEFT || key == Input.Keys.SHIFT_RIGHT) running = false
             return false
         }
-        override fun scrolled(x:Float,y:Float):Boolean {
-            cameraDistance=(cameraDistance+y*.6f).coerceIn(4f,11f); return true
+
+        override fun scrolled(x: Float, y: Float): Boolean {
+            cameraDistance = (cameraDistance + y * .55f).coerceIn(3.5f, 10f)
+            return true
         }
     }
 
@@ -187,6 +218,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         buildPlayer()
         buildVillage()
         loadLicensedCharacterAssets()
+        loadEnvironmentAssets()
         terrain.update(player)
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
@@ -218,6 +250,109 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 Gdx.app.log("AetherValley", "Keeping built-in NPC fallback for $name")
             }
         }
+    }
+
+
+    /** Loads CC0 environment models and scatters them as reusable world instances. */
+    private fun loadEnvironmentAssets() {
+        val definitions = listOf(
+            Triple("oak", "models/tree-oak.glb", 5.0f),
+            Triple("pine", "models/tree-pine.glb", 5.4f),
+            Triple("detailedTree", "models/tree-detailed.glb", 5.2f),
+            Triple("autumnTree", "models/tree-fall.glb", 4.8f),
+            Triple("bush", "models/bush.glb", 1.8f),
+            Triple("largeBush", "models/bush-large.glb", 2.2f),
+            Triple("grass", "models/grass-large.glb", 1.1f),
+            Triple("rockA", "models/rock-a.glb", 1.5f),
+            Triple("rockB", "models/rock-b.glb", 1.3f),
+            Triple("rockC", "models/rock-c.glb", 1.2f),
+            Triple("mushrooms", "models/mushrooms.glb", 1.1f),
+            Triple("purpleFlower", "models/flower-purple.glb", .8f),
+            Triple("yellowFlower", "models/flower-yellow.glb", .8f),
+            Triple("campfire", "models/campfire.glb", 1.2f),
+            Triple("woodStack", "models/wood-stack.glb", 1.2f),
+            Triple("deadPine", "models/pine-dead.glb", 4.6f),
+            Triple("crypt", "models/crypt.glb", 1.7f),
+            Triple("lantern", "models/lantern.glb", 1.4f),
+            Triple("castleTower", "models/castle-tower.glb", 2.8f),
+            Triple("castleGate", "models/castle-gate.glb", 1.8f)
+        )
+        definitions.forEach { (key, path, targetHeight) ->
+            val file = Gdx.files.internal(path)
+            if (!file.exists()) return@forEach
+            try {
+                val asset = GLBLoader().load(file)
+                val prototype = Scene(asset.scene)
+                val bounds = BoundingBox()
+                prototype.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight().coerceAtLeast(.01f)
+                environmentAssets[key] = LoadedEnvironment(asset, prototype)
+                Gdx.app.log("AetherValley", "Loaded world model $key (height=$sourceHeight)")
+            } catch (error: Exception) {
+                Gdx.app.error("AetherValley", "Could not load world model $path", error)
+            }
+        }
+
+        val random = Random(20261118L)
+        fun scatter(key: String, count: Int, minRadius: Float, maxRadius: Float, targetHeight: Float) {
+            val loaded = environmentAssets[key] ?: return
+            repeat(count) {
+                var x: Float
+                var z: Float
+                var attempts = 0
+                do {
+                    val angle = random.nextFloat() * 6.2831855f
+                    val radius = minRadius + random.nextFloat() * (maxRadius - minRadius)
+                    x = cos(angle) * radius
+                    z = sin(angle) * radius
+                    attempts++
+                } while (attempts < 18 && abs(x) < 18f && abs(z) < 18f)
+                val instance = Scene(loaded.asset.scene)
+                val bounds = BoundingBox()
+                instance.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight().coerceAtLeast(.01f)
+                val scale = targetHeight / sourceHeight * (.82f + random.nextFloat() * .36f)
+                instance.modelInstance.transform.setToScaling(scale, scale, scale)
+                instance.modelInstance.transform.rotate(Vector3.Y, random.nextFloat() * 360f)
+                instance.modelInstance.transform.setTranslation(x, 0f, z)
+                loaded.instances.add(instance)
+            }
+        }
+
+        // Dense but walkable forest belt; the village center remains unobstructed.
+        scatter("oak", 15, 22f, 54f, 5f)
+        scatter("pine", 17, 22f, 58f, 5.4f)
+        scatter("detailedTree", 10, 24f, 48f, 5.2f)
+        scatter("autumnTree", 7, 28f, 56f, 4.8f)
+        scatter("bush", 22, 18f, 43f, 1.8f)
+        scatter("largeBush", 13, 20f, 48f, 2.2f)
+        scatter("grass", 36, 17f, 42f, 1.1f)
+        scatter("rockA", 12, 20f, 52f, 1.5f)
+        scatter("rockB", 10, 22f, 50f, 1.3f)
+        scatter("rockC", 9, 18f, 44f, 1.2f)
+        scatter("mushrooms", 10, 20f, 42f, 1.1f)
+        scatter("purpleFlower", 14, 17f, 39f, .8f)
+        scatter("yellowFlower", 14, 17f, 39f, .8f)
+        scatter("deadPine", 5, 38f, 58f, 4.6f)
+
+        fun place(key: String, x: Float, z: Float, targetHeight: Float, yawDegrees: Float = 0f) {
+            val loaded = environmentAssets[key] ?: return
+            val instance = Scene(loaded.asset.scene)
+            val bounds = BoundingBox()
+            instance.modelInstance.calculateBoundingBox(bounds)
+            val scale = targetHeight / bounds.getHeight().coerceAtLeast(.01f)
+            instance.modelInstance.transform.setToScaling(scale, scale, scale)
+            instance.modelInstance.transform.rotate(Vector3.Y, yawDegrees)
+            instance.modelInstance.transform.setTranslation(x, 0f, z)
+            loaded.instances.add(instance)
+        }
+        place("crypt", -36f, 34f, 7f)
+        place("castleTower", 43f, -31f, 11f)
+        place("castleGate", 38f, -31f, 5f)
+        place("campfire", -25f, 28f, 1.2f)
+        place("woodStack", -27f, 27f, 1.4f)
+        place("lantern", -24f, 28f, 2.4f)
+        Gdx.app.log("AetherValley", "Environment instances: ${environmentAssets.values.sumOf { it.instances.size }}")
     }
 
     private fun makeBox(w:Float,h:Float,d:Float,c:Color):Model =
@@ -349,27 +484,42 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         playerParts[10].transform.setToTranslation(player.x,.98f+player.y,player.z+.42f)
     }
 
-    private fun updateStick(x:Float,y:Float) {
-        stick.set(x-stickCenter.x,y-stickCenter.y)
-        if(stick.len2()>stickRadius*stickRadius)stick.setLength(stickRadius)
-        stick.scl(1f/stickRadius)
-    }
-    private fun hit(x:Float,y:Float,nx:Float,ny:Float):Boolean {
-        val dx=x-Gdx.graphics.width*nx; val dy=y-Gdx.graphics.height*ny
-        return dx*dx+dy*dy<60f*60f
+    private fun updateStick(x: Float, y: Float) {
+        stick.set(x - stickCenter.x, y - stickCenter.y)
+        if (stick.len2() > stickRadius * stickRadius) stick.setLength(stickRadius)
+        stick.scl(1f / stickRadius)
     }
 
-    private fun updateCamera(w:Int,h:Int) {
-        if(w<=0||h<=0)return
-        camera.viewportWidth=w.toFloat(); camera.viewportHeight=h.toFloat()
-        camera.near=.1f; camera.far=180f
-        val yr=Math.toRadians(yaw.toDouble()).toFloat()
-        val pr=Math.toRadians(pitch.toDouble()).toFloat()
-        val horizontal=cameraDistance*cos(pr)
-        camera.position.set(player.x+sin(yr)*horizontal,
-            player.y+1.25f+sin(pr)*cameraDistance,player.z+cos(yr)*horizontal)
-        camera.lookAt(player.x,player.y+.95f,player.z)
-        camera.up.set(Vector3.Y); camera.update()
+    private fun hit(x: Float, y: Float, nx: Float, ny: Float): Boolean {
+        val dx = x - Gdx.graphics.width * nx
+        val dy = y - Gdx.graphics.height * ny
+        val radius = (minOf(Gdx.graphics.width, Gdx.graphics.height) * .062f).coerceIn(38f, 66f)
+        return dx * dx + dy * dy <= radius * radius
+    }
+
+    private fun updateCamera(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        camera.viewportWidth = w.toFloat()
+        camera.viewportHeight = h.toFloat()
+        camera.near = .1f
+        camera.far = 220f
+        camera.fieldOfView = 64f
+        val yr = Math.toRadians(yaw.toDouble()).toFloat()
+        val pr = Math.toRadians(pitch.toDouble()).toFloat()
+        val horizontal = cameraDistance * cos(pr)
+        val desired = Vector3(
+            player.x + sin(yr) * horizontal,
+            player.y + 1.35f + sin(pr) * cameraDistance,
+            player.z + cos(yr) * horizontal
+        )
+        if (camera.position.isZero) camera.position.set(desired)
+        else {
+            val blend = (Gdx.graphics.deltaTime * 9f).coerceIn(.06f, 1f)
+            camera.position.lerp(desired, blend)
+        }
+        camera.lookAt(player.x, player.y + 1.05f, player.z)
+        camera.up.set(Vector3.Y)
+        camera.update()
     }
 
     private fun move(dt:Float) {
@@ -544,6 +694,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             character.scene.animationController?.update(dt)
             models.render(character.scene, env)
         }
+        environmentAssets.values.forEach { loaded ->
+            loaded.instances.forEach { instance ->
+                if (instance.modelInstance.transform.getTranslation(Vector3()).dst2(player) < 72f * 72f) {
+                    models.render(instance, env)
+                }
+            }
+        }
         props.forEach{models.render(it,env)}
         playerParts.forEach{models.render(it,env)}
         models.end()
@@ -561,8 +718,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
         shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
         shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
-        shapes.color=Color(.025f,.045f,.075f,.7f);shapes.circle(w*.14f,h*.18f,stickRadius+12f)
-        shapes.color=Color(.38f,.66f,.76f,.82f);shapes.circle(w*.14f+stick.x*stickRadius,h*.18f+stick.y*stickRadius,26f)
+        val joyX = if (movePointer >= 0) stickCenter.x else w * .14f
+        val joyY = if (movePointer >= 0) stickCenter.y else h * .18f
+        shapes.color=Color(.025f,.045f,.075f,.62f);shapes.circle(joyX,joyY,stickRadius+12f)
+        shapes.color=Color(.38f,.66f,.76f,.88f);shapes.circle(joyX+stick.x*stickRadius,joyY+stick.y*stickRadius,stickRadius*.36f)
         action(w*.87f,h*.18f);action(w*.87f,h*.39f);action(w*.87f,h*.60f)
         action(w*.87f,h*.81f);action(w*.72f,h*.81f);action(w*.57f,h*.81f)
         if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
@@ -648,6 +807,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
         animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
+        environmentAssets.values.forEach { it.asset.dispose() }; environmentAssets.clear()
     }
 }
 
@@ -667,15 +827,26 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
             texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
             textures.add(texture)
         }
-        fun material(index: Int) = Material(TextureAttribute.createDiffuse(textures[index]))
-        models.add(builder.createBox(1f,.35f,1f,material(0),usage))
-        models.add(builder.createBox(.42f,1.8f,.42f,material(1),usage))
-        models.add(builder.createSphere(2.2f,2.2f,2.2f,16,16,material(2),usage))
-        models.add(builder.createBox(.9f,.7f,.8f,material(3),usage))
-        models.add(builder.createBox(2.5f,.16f,2.5f,material(4),usage))
-        models.add(builder.createSphere(1.25f,1.25f,1.25f,14,14,material(2),usage))
-        models.add(builder.createBox(.55f,.18f,.55f,material(5),usage))
-        models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6),usage))
+        fun material(index: Int, repeat: Float = 1f): Material {
+            val diffuse = TextureAttribute.createDiffuse(textures[index])
+            diffuse.scaleU = repeat
+            diffuse.scaleV = repeat
+            return Material(diffuse)
+        }
+        // Terrain chunks are 28 metres wide; repeat the albedo instead of stretching
+        // one tiny tile over the whole chunk.
+        models.add(builder.createBox(1f,.35f,1f,material(0, 7f),usage))
+        models.add(builder.createBox(.42f,1.8f,.42f,material(1, 2f),usage))
+        models.add(builder.createSphere(2.2f,2.2f,2.2f,16,16,material(2, 2f),usage))
+        models.add(builder.createBox(.9f,.7f,.8f,material(3, 2f),usage))
+        models.add(builder.createBox(2.5f,.16f,2.5f,material(4, 5f),usage))
+        models.add(builder.createSphere(1.25f,1.25f,1.25f,14,14,material(2, 2f),usage))
+        models.add(builder.createBox(.55f,.18f,.55f,material(5, 2f),usage))
+        models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6, 1f),usage))
+        // Low-poly conifer/oak silhouettes: a tapered trunk and layered crowns.
+        models.add(builder.createCylinder(.62f, 2.35f, .62f, 10, Material(TextureAttribute.createDiffuse(textures[1])), usage))
+        models.add(builder.createCone(3.7f, 3.2f, 3.7f, 9, Material(TextureAttribute.createDiffuse(textures[2])), usage))
+        models.add(builder.createCone(2.8f, 2.8f, 2.8f, 9, Material(TextureAttribute.createDiffuse(textures[2])), usage))
     }
     fun update(p:Vector3){
         val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt();val keep=mutableSetOf<Long>()
@@ -692,9 +863,20 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
             if(kotlin.math.abs(x)<12f&&kotlin.math.abs(z)<14f)return@repeat
             val kind=r.nextFloat()
             if(kind<.62f){
-                objects.add(ModelInstance(models[1]).apply{transform.setToTranslation(x,.9f,z)})
-                objects.add(ModelInstance(models[2]).apply{transform.setToTranslation(x,2.7f,z)})
-                blockers.add(Vector2(x,z) to 1.05f)
+                val scale = .82f + r.nextFloat() * .52f
+                objects.add(ModelInstance(models[8]).apply {
+                    transform.setToScaling(scale, scale, scale)
+                    transform.setTranslation(x, 1.12f * scale, z)
+                })
+                objects.add(ModelInstance(models[9]).apply {
+                    transform.setToScaling(scale, scale, scale)
+                    transform.setTranslation(x, 2.45f * scale, z)
+                })
+                objects.add(ModelInstance(models[10]).apply {
+                    transform.setToScaling(scale, scale, scale)
+                    transform.setTranslation(x, 3.55f * scale, z)
+                })
+                blockers.add(Vector2(x,z) to 1.05f * scale)
             }else if(kind<.82f){
                 objects.add(ModelInstance(models[3]).apply{transform.setToTranslation(x,.35f,z)})
                 blockers.add(Vector2(x,z) to .7f)

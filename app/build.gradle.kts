@@ -2,8 +2,11 @@ import java.awt.image.BufferedImage
 import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.net.URL
+import java.net.HttpURLConnection
 import javax.imageio.ImageIO
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -26,6 +29,7 @@ val hasReleaseSigning = !releaseStorePassword.isNullOrBlank() &&
 
 val generatedAetherAssets = layout.buildDirectory.dir("generated/aetherAssets")
 val generatedJniLibs = layout.buildDirectory.dir("generated/aetherJniLibs")
+val generatedWorldModels = layout.buildDirectory.dir("generated/worldModels")
 val gdxNatives by configurations.creating
 
 // Extract classifier-JAR native libraries into Android jniLibs/<abi>/ before packaging.
@@ -62,13 +66,71 @@ val extractGdxNatives by tasks.registering {
     }
 }
 
+// CC0 Kenney GLB assets: downloaded reproducibly at build time and bundled offline.
+val downloadWorldModels by tasks.registering {
+    outputs.dir(generatedWorldModels)
+    doLast {
+        val root = generatedWorldModels.get().asFile
+        val modelDir = File(root, "models").apply { mkdirs() }
+        val files = mapOf(
+            "tree-oak.glb" to "packs/nature-kit/tree-oak.glb",
+            "tree-detailed.glb" to "packs/nature-kit/tree-detailed.glb",
+            "tree-pine.glb" to "packs/nature-kit/tree-pinetallb-detailed.glb",
+            "tree-fall.glb" to "packs/nature-kit/tree-default-fall.glb",
+            "bush.glb" to "packs/nature-kit/plant-bushdetailed.glb",
+            "bush-large.glb" to "packs/nature-kit/plant-bushlarge.glb",
+            "grass-large.glb" to "packs/nature-kit/grass-large.glb",
+            "rock-a.glb" to "packs/nature-kit/rock-largea.glb",
+            "rock-b.glb" to "packs/nature-kit/rock-largec.glb",
+            "rock-c.glb" to "packs/nature-kit/rock-largee.glb",
+            "mushrooms.glb" to "packs/nature-kit/mushroom-redgroup.glb",
+            "flower-purple.glb" to "packs/nature-kit/flower-purpleb.glb",
+            "flower-yellow.glb" to "packs/nature-kit/flower-yellowb.glb",
+            "campfire.glb" to "packs/nature-kit/campfire-stones.glb",
+            "wood-stack.glb" to "packs/nature-kit/log-stacklarge.glb",
+            "pine-dead.glb" to "packs/graveyard-kit/pine-crooked.glb",
+            "crypt.glb" to "packs/graveyard-kit/crypt-large.glb",
+            "lantern.glb" to "packs/graveyard-kit/lantern-glass.glb",
+            "castle-tower.glb" to "packs/castle-kit/tower-square.glb",
+            "castle-gate.glb" to "packs/castle-kit/gate.glb",
+            "npc-male-a.glb" to "packs/mini-characters/character-male-a.glb",
+            "npc-male-b.glb" to "packs/mini-characters/character-male-c.glb",
+            "npc-female-a.glb" to "packs/mini-characters/character-female-b.glb",
+            "npc-female-b.glb" to "packs/mini-characters/character-female-e.glb",
+            "enemy-skeleton.glb" to "packs/graveyard-kit/character-skeleton.glb",
+            "enemy-ghost.glb" to "packs/graveyard-kit/character-ghost.glb"
+        )
+        val base = "https://raw.githubusercontent.com/Hidencod/tge-assets/main/"
+        files.forEach { (name, relative) ->
+            val target = File(modelDir, name)
+            if (!target.exists() || target.length() == 0L) {
+                val connection = (URL(base + relative).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                }
+                connection.inputStream.use { input: java.io.InputStream ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            check(target.length() > 20) { "Downloaded GLB asset is empty: $name" }
+        }
+        File(root, "ASSET-LICENSE.txt").writeText(
+            "Environment and character GLB models by Kenney, sourced from Hidencod/tge-assets.\\n" +
+            "Licensed CC0 1.0 Universal (public domain dedication).\\n" +
+            "https://creativecommons.org/publicdomain/zero/1.0/\\n" +
+            "Original pack catalogue: https://kenney.nl/assets\\n"
+        )
+        logger.lifecycle("Bundled ${files.size} offline CC0 GLB assets (${modelDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }} bytes).")
+    }
+}
+
 val generateAetherAssets by tasks.registering {
     outputs.dir(generatedAetherAssets)
     doLast {
         val root = generatedAetherAssets.get().asFile
         val textureDir = File(root, "textures").apply { mkdirs() }
         val audioDir = File(root, "audio").apply { mkdirs() }
-        val size = 1024
+        val size = 2048
         val palettes = mapOf(
             "grass" to intArrayOf(36, 83, 42, 74, 119, 54),
             "bark" to intArrayOf(65, 39, 24, 119, 78, 42),
@@ -86,15 +148,26 @@ val generateAetherAssets by tasks.registering {
                 for (x in 0 until size) {
                     val u = x.toDouble() / size
                     val v = y.toDouble() / size
-                    val broad = sin(2.0 * PI * (u * (3 + index % 3) + v * (2 + index % 4)))
-                    val fine = cos(2.0 * PI * (u * 37.0 - v * 29.0 + index))
-                    val grain = sin(2.0 * PI * (u * 113.0 + v * 97.0 + index * 0.17))
-                    val hash = sin((x * 127.1 + y * 311.7 + index * 74.7)) * 43758.5453
-                    val noise = (hash - floor(hash)) * 2.0 - 1.0
-                    val n = (broad * 0.19 + fine * 0.12 + grain * 0.07 + noise * 0.24)
-                    val r = (base[0] + base[3] + (base[3] - base[0]) * n).toInt().coerceIn(0, 255)
-                    val g = (base[1] + base[4] + (base[4] - base[1]) * n).toInt().coerceIn(0, 255)
-                    val b = (base[2] + base[5] + (base[5] - base[2]) * n).toInt().coerceIn(0, 255)
+                    fun hash2(px: Int, py: Int, salt: Int): Double {
+                        val h = sin(px * 127.1 + py * 311.7 + salt * 74.7) * 43758.5453123
+                        return (h - floor(h)) * 2.0 - 1.0
+                    }
+                    val broad = sin(2.0 * PI * (u * (2 + index % 4) + v * (3 + index % 3)))
+                    val medium = hash2(x / 17, y / 17, index) * 0.55 +
+                        hash2(x / 7, y / 7, index + 11) * 0.30
+                    val fine = hash2(x, y, index + 29) * 0.22
+                    val grain = when (entry.key) {
+                        "grass", "leaves" -> sin(x * 0.075 + sin(y * 0.018) * 2.2) * 0.22
+                        "bark" -> sin(x * 0.035 + hash2(x / 9, y / 23, index) * 3.0) * 0.30
+                        "stone" -> (1.0 - abs(sin(x * 0.012) * cos(y * 0.014))) * 0.22
+                        "dirt", "sand" -> sin((x + y * 0.18) * 0.025) * 0.16
+                        "crystal" -> abs(sin((x * 0.7 + y * 0.3) * 0.018)) * 0.32
+                        else -> sin(x * 0.028) * cos(y * 0.028) * 0.18
+                    }
+                    val n = (broad * 0.10 + medium * 0.48 + fine * 0.25 + grain)
+                    val r = (base[0] + (base[3] - base[0]) * (0.48 + n)).toInt().coerceIn(0, 255)
+                    val g = (base[1] + (base[4] - base[1]) * (0.48 + n)).toInt().coerceIn(0, 255)
+                    val b = (base[2] + (base[5] - base[2]) * (0.48 + n)).toInt().coerceIn(0, 255)
                     image.setRGB(x, y, (r shl 16) or (g shl 8) or b)
                 }
             }
@@ -143,6 +216,7 @@ val generateAetherAssets by tasks.registering {
 
 android {
     sourceSets.getByName("main").assets.srcDir(generatedAetherAssets)
+    sourceSets.getByName("main").assets.srcDir(generatedWorldModels)
     sourceSets.getByName("main").jniLibs.srcDir(generatedJniLibs)
     namespace = "com.cbferz.mushokutensei"
     compileSdk = 35
@@ -206,9 +280,9 @@ android {
     }
 }
 
-tasks.named("preBuild").configure { dependsOn(generateAetherAssets, extractGdxNatives) }
+tasks.named("preBuild").configure { dependsOn(generateAetherAssets, extractGdxNatives, downloadWorldModels) }
 tasks.configureEach {
-    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets)
+    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") dependsOn(generateAetherAssets, downloadWorldModels)
 }
 
 dependencies {
