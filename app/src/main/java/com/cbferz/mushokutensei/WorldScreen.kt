@@ -7,6 +7,8 @@ import com.badlogic.gdx.ScreenAdapter
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.PerspectiveCamera
+import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
 import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
@@ -26,6 +28,7 @@ import net.mgsx.gltf.scene3d.scene.Scene
 import net.mgsx.gltf.scene3d.scene.SceneAsset
 import com.badlogic.gdx.math.Vector3
 import java.util.Random
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -39,6 +42,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val builder = ModelBuilder()
     private val usage = VertexAttributes.Usage.Position.toLong() or VertexAttributes.Usage.Normal.toLong()
     private val terrain = Terrain(builder, usage)
+    private val audio = AudioManager()
     private val hud = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
@@ -177,6 +181,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         env.set(ColorAttribute(ColorAttribute.AmbientLight,Color(.5f,.56f,.64f,1f)))
         env.add(sun.set(1f,.92f,.78f,-.5f,-.8f,-.25f))
+        terrain.loadTextures()
+        audio.startAmbient()
         buildPlayer()
         buildVillage()
         loadLicensedCharacterAssets()
@@ -510,6 +516,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun render(delta:Float) {
         val dt=delta.coerceIn(0f,.05f)
         move(dt)
+        val area = when {
+            abs(player.x) > 20f || abs(player.z) > 18f -> "ruins"
+            player.x in -12f..12f && player.z in -13f..14f -> "village"
+            dayClock % 90f > 62f -> "night"
+            else -> "forest"
+        }
+        audio.setArea(area)
         mana=(mana+dt*2.2f).coerceAtMost(100f)
         spellCooldown=(spellCooldown-dt).coerceAtLeast(0f)
         wardTime=(wardTime-dt).coerceAtLeast(0f)
@@ -631,7 +644,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun hide(){dispose()}
     override fun dispose(){
         if(disposed)return
-        disposed=true;saveGame();models.dispose();hud.dispose();shapes.dispose();font.dispose()
+        disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
         animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
     }
@@ -641,19 +654,28 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
     private data class Chunk(val objects:MutableList<ModelInstance>,val blockers:MutableList<Pair<Vector2,Float>>)
     private val chunks=mutableMapOf<Long,Chunk>()
     private val models=mutableListOf<Model>()
+    private val textures=mutableListOf<Texture>()
     private val size=28f
-    init{
-        models.add(box(1f,.35f,1f,Color(.22f,.39f,.22f,1f)))
-        models.add(box(.42f,1.8f,.42f,Color(.28f,.17f,.1f,1f)))
-        models.add(sphere(2.2f,Color(.12f,.32f,.17f,1f)))
-        models.add(box(.9f,.7f,.8f,Color(.39f,.42f,.46f,1f)))
-        models.add(box(2.5f,.16f,2.5f,Color(.48f,.38f,.28f,1f)))
-        models.add(sphere(1.25f,Color(.16f,.42f,.2f,1f)))
-        models.add(box(.55f,.18f,.55f,Color(.58f,.53f,.36f,1f)))
-        models.add(sphere(.42f,Color(.66f,.72f,.34f,1f)))
+
+    fun loadTextures() {
+        if (models.isNotEmpty()) return
+        val names = listOf("grass", "bark", "leaves", "stone", "dirt", "sand", "crystal", "roof")
+        names.forEach { name ->
+            val texture = Texture(Gdx.files.internal("textures/$name.png"), true)
+            texture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat)
+            texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+            textures.add(texture)
+        }
+        fun material(index: Int) = Material(TextureAttribute.createDiffuse(textures[index]))
+        models.add(builder.createBox(1f,.35f,1f,material(0),usage))
+        models.add(builder.createBox(.42f,1.8f,.42f,material(1),usage))
+        models.add(builder.createSphere(2.2f,2.2f,2.2f,16,16,material(2),usage))
+        models.add(builder.createBox(.9f,.7f,.8f,material(3),usage))
+        models.add(builder.createBox(2.5f,.16f,2.5f,material(4),usage))
+        models.add(builder.createSphere(1.25f,1.25f,1.25f,14,14,material(2),usage))
+        models.add(builder.createBox(.55f,.18f,.55f,material(5),usage))
+        models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6),usage))
     }
-    private fun box(w:Float,h:Float,d:Float,c:Color)=builder.createBox(w,h,d,Material(ColorAttribute.createDiffuse(c)),usage)
-    private fun sphere(s:Float,c:Color)=builder.createSphere(s,s,s,12,12,Material(ColorAttribute.createDiffuse(c)),usage)
     fun update(p:Vector3){
         val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt();val keep=mutableSetOf<Long>()
         for(x in cx-2..cx+2)for(z in cz-2..cz+2){val k=key(x,z);keep.add(k);if(k !in chunks)chunks[k]=build(x,z)}
@@ -690,6 +712,6 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
         return listOf(Vector2(8f,8f),Vector2(-8f,10f),Vector2(0f,-11f)).any{Vector2(x,z).dst2(it)<5.2f}
     }
     fun render(batch:ModelBatch,env:Environment){chunks.values.forEach{c->c.objects.forEach{batch.render(it,env)}}}
-    fun dispose(){chunks.clear();models.forEach{it.dispose()};models.clear()}
+    fun dispose(){chunks.clear();models.forEach{it.dispose()};models.clear();textures.forEach{it.dispose()};textures.clear()}
     private fun key(x:Int,z:Int)=(x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
 }
