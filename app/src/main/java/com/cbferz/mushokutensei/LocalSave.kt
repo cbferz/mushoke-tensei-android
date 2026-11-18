@@ -12,7 +12,12 @@ data class SaveData(
     val potions:Int=3,
     val experience:Int=0,
     val level:Int=1,
-    val dayClock:Float=0f
+    val dayClock:Float=0f,
+    val herbsCollected:Int=0,
+    val runesCollected:Int=0,
+    val herbQuestStage:Int=0,
+    val runeQuestStage:Int=0,
+    val openedChests:Int=0
 )
 
 object LocalSave{
@@ -29,7 +34,12 @@ object LocalSave{
             potions=p.getInteger("potions",3).coerceIn(0,99),
             experience=p.getInteger("experience",0).coerceAtLeast(0),
             level=p.getInteger("level",1).coerceIn(1,99),
-            dayClock=p.getFloat("day_clock",0f).coerceAtLeast(0f)
+            dayClock=p.getFloat("day_clock",0f).coerceAtLeast(0f),
+            herbsCollected=p.getInteger("herbs",0).coerceIn(0,3),
+            runesCollected=p.getInteger("runes",0).coerceIn(0,3),
+            herbQuestStage=p.getInteger("herb_quest",0).coerceIn(0,2),
+            runeQuestStage=p.getInteger("rune_quest",0).coerceIn(0,2),
+            openedChests=p.getInteger("chests",0).coerceIn(0,7)
         )
     }
     fun store(data:SaveData){
@@ -44,6 +54,11 @@ object LocalSave{
             putInteger("experience",data.experience.coerceAtLeast(0))
             putInteger("level",data.level.coerceIn(1,99))
             putFloat("day_clock",data.dayClock.coerceAtLeast(0f))
+            putInteger("herbs",data.herbsCollected.coerceIn(0,3))
+            putInteger("runes",data.runesCollected.coerceIn(0,3))
+            putInteger("herb_quest",data.herbQuestStage.coerceIn(0,2))
+            putInteger("rune_quest",data.runeQuestStage.coerceIn(0,2))
+            putInteger("chests",data.openedChests.coerceIn(0,7))
             flush()
         }
     }
