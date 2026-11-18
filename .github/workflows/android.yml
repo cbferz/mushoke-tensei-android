@@ -50,6 +50,7 @@ jobs:
     name: Launch game on Android emulator
     needs: build-debug
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Download debug APK
         uses: actions/download-artifact@v4
@@ -60,28 +61,34 @@ jobs:
       - name: Install and launch on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
+            set -eux
+            adb wait-for-device
+            until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
             adb install app-apk/app-debug.apk
             adb logcat -c
             adb shell am start -n com.cbferz.mushokutensei.debug/com.cbferz.mushokutensei.MainActivity
-            sleep 8
-            if ! adb shell pidof com.cbferz.mushokutensei.debug; then
-              adb logcat -d -v threadtime
-              exit 1
-            fi
+            sleep 10
+            adb shell pidof com.cbferz.mushokutensei.debug
             adb shell input tap 960 826
-            sleep 25
-            if ! adb shell pidof com.cbferz.mushokutensei.debug; then
-              adb logcat -d -v threadtime
-              exit 1
-            fi
+            sleep 30
+            adb shell pidof com.cbferz.mushokutensei.debug
             adb logcat -d -v threadtime > emulator-smoke-log.txt
             echo "App remained alive after startup and entering the game."
+
+      - name: Upload emulator log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-smoke-log
+          path: emulator-smoke-log.txt
+          if-no-files-found: ignore
 
   build-release:
     name: Build signed release APK
