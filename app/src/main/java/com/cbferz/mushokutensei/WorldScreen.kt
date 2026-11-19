@@ -674,7 +674,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (noticeTime <= 0f) dialogueVisible = false
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         if(autosave>18f){autosave=0f;saveGame()}
-        environmentCycle.update(dt)
+        environmentCycle.update(dt, dayClock)
         val sky = environmentCycle.skyColor()
         Gdx.gl.glClearColor(sky.r, sky.g, sky.b, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
