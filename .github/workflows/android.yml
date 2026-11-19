@@ -46,6 +46,10 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           apk_bytes=$(stat -c%s "$APK")
           echo "Final APK size: $apk_bytes bytes"
+          if [ "$apk_bytes" -lt 350000000 ]; then
+            echo "::error::final APK is below 350 MB"
+            exit 1
+          fi
           unzip -l $APK | tee apk-contents.txt
           rm -rf apkx && mkdir apkx && (cd apkx && unzip -q -o ../$APK)
           fail=0
