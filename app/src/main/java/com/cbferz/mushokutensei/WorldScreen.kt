@@ -239,48 +239,48 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private fun loadNatureAssets() {
         val specs = listOf(
             NatureModelSpec(
-                "world/nature/ultimate-stylized/glTF/BirchTree_1.gltf", 5.2f,
+                "world/nature/ultimate-stylized/glTF_Mobile/BirchTree_1.gltf", 5.2f,
                 listOf(Vector3(-22f,0f,-10f), Vector3(-27f,0f,4f), Vector3(-18f,0f,19f),
                     Vector3(21f,0f,-18f), Vector3(27f,0f,7f))
             ),
             NatureModelSpec(
-                "world/nature/ultimate-stylized/glTF/MapleTree_1.gltf", 5.6f,
+                "world/nature/ultimate-stylized/glTF_Mobile/MapleTree_1.gltf", 5.6f,
                 listOf(Vector3(17f,0f,21f), Vector3(-27f,0f,-22f), Vector3(30f,0f,20f))
             ),
             NatureModelSpec(
-                "world/nature/ultimate-stylized/glTF/Bush.gltf", 1.35f,
+                "world/nature/ultimate-stylized/glTF_Mobile/Bush.gltf", 1.35f,
                 listOf(Vector3(-14f,0f,-16f), Vector3(-12f,0f,18f), Vector3(14f,0f,-16f),
                     Vector3(17f,0f,15f), Vector3(24f,0f,1f), Vector3(-25f,0f,12f))
             ),
             NatureModelSpec(
-                "world/nature/ultimate-stylized/glTF/Flower_1_Clump.gltf", .7f,
+                "world/nature/ultimate-stylized/glTF_Mobile/Flower_1_Clump.gltf", .7f,
                 listOf(Vector3(-15f,0f,-8f), Vector3(-13f,0f,13f), Vector3(14f,0f,-11f),
                     Vector3(19f,0f,12f), Vector3(-24f,0f,17f), Vector3(26f,0f,-13f))
             ),
             NatureModelSpec(
-                "world/nature/mega-kit/glTF/CommonTree_1.gltf", 5.4f,
+                "world/nature/mega-kit/glTF_Mobile/CommonTree_1.gltf", 5.4f,
                 listOf(Vector3(-34f,0f,-17f), Vector3(34f,0f,-26f), Vector3(8f,0f,34f))
             ),
             NatureModelSpec(
-                "world/nature/mega-kit/glTF/GiantPine_1.gltf", 7.0f,
+                "world/nature/mega-kit/glTF_Mobile/GiantPine_1.gltf", 7.0f,
                 listOf(Vector3(-32f,0f,13f), Vector3(31f,0f,30f), Vector3(3f,0f,-34f))
             ),
             NatureModelSpec(
-                "world/nature/mega-kit/glTF/CherryBlossom_1.gltf", 5.2f,
+                "world/nature/mega-kit/glTF_Mobile/CherryBlossom_1.gltf", 5.2f,
                 listOf(Vector3(-20f,0f,31f), Vector3(25f,0f,29f))
             ),
             NatureModelSpec(
-                "world/nature/mega-kit/glTF/Fern_1.gltf", 1.1f,
+                "world/nature/mega-kit/glTF_Mobile/Fern_1.gltf", 1.1f,
                 listOf(Vector3(-19f,0f,-20f), Vector3(-28f,0f,-9f), Vector3(20f,0f,-27f),
                     Vector3(31f,0f,14f), Vector3(12f,0f,29f), Vector3(-30f,0f,24f))
             ),
             NatureModelSpec(
-                "world/nature/mega-kit/glTF/Mushroom_RedCap.gltf", .55f,
+                "world/nature/mega-kit/glTF_Mobile/Mushroom_RedCap.gltf", .55f,
                 listOf(Vector3(-21f,0f,-18f), Vector3(-29f,0f,-5f), Vector3(18f,0f,-26f),
                     Vector3(28f,0f,14f), Vector3(12f,0f,31f))
             ),
             NatureModelSpec(
-                "world/nature/mega-kit/glTF/Rock_Medium_1.gltf", 1.4f,
+                "world/nature/mega-kit/glTF_Mobile/Rock_Medium_1.gltf", 1.4f,
                 listOf(Vector3(-25f,0f,-15f), Vector3(-30f,0f,6f), Vector3(25f,0f,-25f),
                     Vector3(32f,0f,18f), Vector3(7f,0f,33f))
             )
