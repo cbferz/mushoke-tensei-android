@@ -38,7 +38,7 @@ import kotlin.math.sin
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val models = ModelBatch()
     private val env = Environment()
-    private val sun = DirectionalLight()
+    private val environmentCycle = EnvironmentCycle(env)
     private val camera = PerspectiveCamera(67f, 1f, 1f)
     private val builder = ModelBuilder()
     private val usage = VertexAttributes.Usage.Position.toLong() or
@@ -221,8 +221,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun show() {
         CrashLog.stage("WorldScreen.show: begin")
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-        env.set(ColorAttribute(ColorAttribute.AmbientLight,Color(.5f,.56f,.64f,1f)))
-        env.add(sun.set(1f,.92f,.78f,-.5f,-.8f,-.25f))
         CrashLog.stage("WorldScreen: loading textures")
         terrain.loadTextures()
         CrashLog.stage("WorldScreen: textures loaded")
@@ -676,11 +674,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (noticeTime <= 0f) dialogueVisible = false
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         if(autosave>18f){autosave=0f;saveGame()}
-        val daylight=.5f+.5f*sin(dayClock/45f)
-        val sky=Color(.035f+.25f*daylight,.06f+.34f*daylight,.12f+.42f*daylight,1f)
-        Gdx.gl.glClearColor(sky.r,sky.g,sky.b,1f)
+        val weather = environmentCycle.update(dt)
+        val sky = environmentCycle.skyColor()
+        Gdx.gl.glClearColor(sky.r, sky.g, sky.b, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-        sun.set(.35f+.65f*daylight,.38f+.55f*daylight,.52f+.42f*daylight,-.5f,-.8f,-.25f)
         updateCamera(Gdx.graphics.width,Gdx.graphics.height)
         models.begin(camera)
         terrain.render(models,env)
@@ -699,6 +696,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun drawHud() {
         val daylight=.5f+.5f*sin(dayClock/45f)
+        val weather = environmentCycle.weatherLabel()
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glEnable(GL20.GL_BLEND)
@@ -748,7 +746,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.end()
         hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
         font.color=Color.WHITE;font.data.setScale(1f)
-        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT",24f,h-20f)
+        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT"+"   •   "+weather,24f,h-20f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
         font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
