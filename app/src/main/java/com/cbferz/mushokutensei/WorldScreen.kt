@@ -45,6 +45,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         VertexAttributes.Usage.Normal.toLong() or VertexAttributes.Usage.TextureCoordinates.toLong()
     private val terrain = Terrain(builder, usage)
     private val audio = AudioManager()
+    private val combat = CombatSystem()
     private val hud = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
@@ -140,7 +141,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                     controlHit(x, y, .77f, .17f) -> { running = true; runPointer = pointer }
                     controlHit(x, y, .63f, .17f) -> interact()
                     controlHit(x, y, .91f, .37f) -> castWard()
-                    controlHit(x, y, .77f, .37f) -> castPulse()
+                    controlHit(x, y, .77f, .37f) -> castBolt()
                     controlHit(x, y, .63f, .37f) -> usePotion()
                     else -> { lookPointer = pointer; lastX = x; lastY = y }
                 }
@@ -643,6 +644,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }else notify("Nothing nearby. Explore the valley.")
     }
 
+    private fun castBolt() {
+        val direction = Vector3(sin(Math.toRadians(yaw.toDouble())).toFloat(), 0f, -cos(Math.toRadians(yaw.toDouble())).toFloat())
+        combat.castBolt(player, direction)
+        notify(combat.lastMessage)
+    }
+
     private fun castWard() {
         if(spellCooldown>0f||mana<20f){notify(if(mana<20f)"Not enough mana." else "Aether is recharging.");return}
         mana-=20f;spellCooldown=2.4f;wardTime=1.5f;notify("Aether Ward activated • protective barrier")
@@ -677,6 +684,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun render(delta:Float) {
         val dt=delta.coerceIn(0f,.05f)
         move(dt)
+        combat.update(dt, player)
         val area = when {
             abs(player.x) > 20f || abs(player.z) > 18f -> "ruins"
             player.x in -12f..12f && player.z in -13f..14f -> "village"
@@ -707,6 +715,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         props.forEach{models.render(it,env)}
         natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
         playerParts.forEach{models.render(it,env)}
+        combat.render(models, env)
         models.end()
         drawHud()
     }
@@ -721,7 +730,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
         shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
-        shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
+        shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*combat.mana/100f,7f)
         stickRadius = (minOf(w, h) * .12f).coerceIn(66f, 104f)
         val stickX = w * .145f
         val stickY = h * .19f
@@ -734,7 +743,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         action(w*.77f,h*.17f,cr,"RUN")
         action(w*.63f,h*.17f,cr,"TALK")
         action(w*.91f,h*.37f,cr,"WARD")
-        action(w*.77f,h*.37f,cr,"PULSE")
+        action(w*.77f,h*.37f,cr,"BOLT")
         action(w*.63f,h*.37f,cr,"POTION")
         if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
         if(pulseTime>0f){shapes.color=Color(.25f,.85f,1f,.35f);shapes.circle(w*.5f,h*.5f,(1f-pulseTime)*180f+20f)}
@@ -764,6 +773,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.color=Color.WHITE;font.data.setScale(1f)
         font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT",24f,h-20f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
+        font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
         font.draw(hud,"CRYSTALS "+collected.size+"/6",24f,h-68f)
         font.data.setScale(.72f)
         font.draw(hud,"QUEST",w*.91f,h*.94f);font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
@@ -815,7 +825,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             "RUN" -> Color(.22f,.38f,.55f,.94f)
             "TALK" -> Color(.32f,.43f,.34f,.94f)
             "WARD" -> Color(.16f,.39f,.66f,.94f)
-            "PULSE" -> Color(.24f,.31f,.66f,.94f)
+            "BOLT" -> Color(.24f,.31f,.66f,.94f)
             else -> Color(.52f,.31f,.22f,.94f)
         }
         shapes.circle(x, y, radius)
@@ -828,7 +838,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun dispose(){
         if(disposed)return
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
-        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
+        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose()
         animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
         natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
