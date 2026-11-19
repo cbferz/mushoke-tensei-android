@@ -1,5 +1,7 @@
 AETHER VALLEY — CHARACTER ASSET NOTES
 
+PLAYER CHARACTER
+
 Rudeus Greyrat
 Source page: https://sketchfab.com/3d-models/rudeus-greyrat-mushoku-tensei-ccd835f6963b4a20b97315ce2e50bdd2
 Creator: oimoyu
@@ -10,22 +12,38 @@ The model is a fan-made model, not an official asset.
 Runtime path expected by the game:
   app/src/main/assets/characters/rudeus.glb
 
-The repository currently contains the loader and this attribution note, but does not
-contain the model binary. Sketchfab's official download flow requires an authenticated
-Sketchfab account and a download request. Do not use a re-upload from an unknown source.
-After obtaining the model through its creator's authorized download, export/convert it
-to GLB if necessary and place it at the path above. Keep this attribution with the asset.
+Rudeus is the player-controlled character. The runtime now loads this GLB as the
+player avatar when the file is present. The repository currently contains this
+attribution note and loader, but does not contain the model binary. The source page's
+authorized download flow must be used; do not use re-uploads from unknown sources.
+After obtaining the model through the creator's authorized download, convert it to
+GLB if necessary and place it at the runtime path above. Keep this attribution.
 
-The app gracefully uses its built-in adventurer model if rudeus.glb is absent.
+NPC CHARACTER MODELS
 
-OPTIONAL CAST SLOTS
+NPCSystem supports one optional GLB per character under:
+  app/src/main/assets/characters/<slug>.glb
 
-The runtime also recognizes these optional local GLB files:
-  characters/roxy.glb       — Roxy Migurdia
-  characters/sylphie.glb    — Sylphiette
-  characters/eris.glb       — Eris Boreas Greyrat
+The expected NPC model filenames are:
+  roxy.glb, sylphie.glb, eris.glb, zenith.glb, paul.glb, lilia.glb,
+  norn.glb, aisha.glb, ghislaine.glb, ruijerd.glb, elinalise.glb,
+  cliff.glb, zanoba.glb, julie.glb, linia.glb, pursena.glb,
+  nanahoshi.glb, orsted.glb, perugius.glb, ariel.glb, luke.glb,
+  sara.glb, heckler.glb, suzanne.glb, talhand.glb, timothy.glb,
+  gisu.glb, gustav.glb, gyes.glb, hilda.glb, philip.glb, sauros.glb,
+  kishirika.glb, alphonse.glb, almanfi.glb, jino.glb, isolte.glb,
+  nina.glb, hitogami.glb, badigadi.glb, atofe.glb, gallus.glb,
+  darius.glb, pax.glb, auber.glb, geese.glb, reida.glb,
+  alexander.glb, randolph.glb, vita.glb, doga.glb, kalash.glb,
+  benedict.glb, grabell.glb, pilemon.glb, edward.glb, laplace.glb.
 
-These files are NOT included in this repository. Add only files you have obtained
-with permission and whose licenses allow inclusion and redistribution in an APK.
-Add each creator, source URL, exact license, and required attribution above before
-shipping. If a file is absent or invalid, the built-in NPC remains available.
+These optional files are NOT included in this repository. If a model file is absent
+or invalid, NPCSystem renders a locally generated stylized fallback rig so the NPC
+still exists and can use its behavior profile. The fallback is not an anime-accurate
+character model and must not be represented as one.
+
+Before adding any third-party model binary to the APK, verify that its exact license
+allows modification, commercial/non-commercial game use as applicable, and
+redistribution inside an application package. Record the creator, original source,
+license, and required attribution here. Personal-use-only or no-redistribution
+models must not be bundled.
