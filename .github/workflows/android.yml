@@ -30,6 +30,11 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Set up Python for texture preparation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Fetch CC0 world assets
         run: bash scripts/fetch_world_assets.sh
 
@@ -53,8 +58,8 @@ jobs:
           check_abi x86         "ELF 32-bit LSB shared object, Intel i386"
           check_abi x86_64      "x86-64"
           for f in textures/grass.png audio/forest.wav \
-            world/nature/ultimate-stylized/glTF/BirchTree_1.gltf \
-            world/nature/mega-kit/glTF/CommonTree_1.gltf \
+            world/nature/ultimate-stylized/glTF_Mobile/BirchTree_1.gltf \
+            world/nature/mega-kit/glTF_Mobile/CommonTree_1.gltf \
             world/ASSET_CREDITS.txt; do
             grep -q "assets/$f" apk-contents.txt || { echo "::error::missing assets/$f"; fail=1; }
           done
@@ -161,6 +166,11 @@ jobs:
 
       - name: Fetch CC0 world assets
         run: bash scripts/fetch_world_assets.sh
+
+      - name: Set up Python for texture preparation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Build signed release APK
         env:
