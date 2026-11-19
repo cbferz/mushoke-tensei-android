@@ -528,7 +528,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             walkClock += dt * (if (running) 13f else 8f)
             facingYaw = Math.toDegrees(kotlin.math.atan2(desiredX.toDouble(), desiredZ.toDouble())).toFloat()
         } else {
-            walkClock *= kotlin.math.exp(-8f * dt)
+            walkClock *= kotlin.math.exp((-8f * dt).toDouble()).toFloat()
         }
 
         // Load nearby collision chunks before testing the proposed movement.
