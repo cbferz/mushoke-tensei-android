@@ -24,8 +24,6 @@ cp -a "$TMP/quaternius/quaternius/stylized-nature-pack/glTF" \
   "$OUT/nature/ultimate-stylized/"
 cp -a "$TMP/quaternius/quaternius/stylized-nature-pack/glTF" \
   "$OUT/nature/ultimate-stylized/glTF_Mobile"
-cp -a "$TMP/quaternius/quaternius/stylized-nature-pack/Textures" \
-  "$OUT/nature/ultimate-stylized/Textures_HD"
 cp -a "$TMP/quaternius/quaternius/stylized-nature-megakit/glTF" \
   "$OUT/nature/mega-kit/"
 cp -a "$TMP/quaternius/quaternius/stylized-nature-megakit/glTF" \
@@ -61,9 +59,10 @@ in the game. The original source pages are listed for provenance.
    License: Creative Commons CC0
    https://kenney.nl/assets/nature-kit
 
-The original Quaternius glTF files and high-resolution maps are retained as the
-high-detail source library. Separate glTF_Mobile copies have their textures resized
-to a maximum 2048 px and are the versions loaded by the game to limit GPU memory.
+The original Quaternius glTF files and their source texture maps are retained as
+the high-detail source library. Separate glTF_Mobile copies have their textures
+resized to a maximum 2048 px and are the versions loaded by the game to limit GPU
+memory.
 
 The game uses only a curated selection of the models at runtime. The remaining
 models are bundled as the offline world asset library for future areas and updates.
