@@ -67,9 +67,10 @@ The game uses only a curated selection of the models at runtime. The remaining
 models are bundled as the offline world asset library for future areas and updates.
 EOF
 
-python3 -m pip install --quiet --disable-pip-version-check "Pillow==11.1.0"
+python3 -m venv "$TMP/venv"
+"$TMP/venv/bin/pip" install --quiet --disable-pip-version-check "Pillow==11.1.0"
 
-python3 - "$OUT" <<'PY'
+"$TMP/venv/bin/python" - "$OUT" <<'PY'
 import os, sys
 from pathlib import Path
 from PIL import Image
