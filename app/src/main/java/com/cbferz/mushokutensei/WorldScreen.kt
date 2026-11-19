@@ -24,6 +24,7 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.collision.BoundingBox
 import net.mgsx.gltf.loaders.glb.GLBLoader
+import net.mgsx.gltf.loaders.gltf.GLTFLoader
 import net.mgsx.gltf.scene3d.scene.Scene
 import net.mgsx.gltf.scene3d.scene.SceneAsset
 import com.badlogic.gdx.math.Vector3
@@ -54,7 +55,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedCharacter(val asset: SceneAsset, val scene: Scene)
+    private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
+    private data class NatureModelSpec(val path: String, val targetHeight: Float, val positions: List<Vector3>)
     private val animeCharacters = linkedMapOf<String, LoadedCharacter>()
+    private val natureAssets = mutableListOf<LoadedNature>()
     private val characterFiles = listOf(
         Triple("Rudeus Greyrat", "characters/rudeus.glb", Vector3(-5f, 0f, -3.5f)),
         Triple("Roxy Migurdia", "characters/roxy.glb", Vector3(5f, 0f, 1f)),
@@ -194,6 +198,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         CrashLog.stage("WorldScreen: village built")
         loadLicensedCharacterAssets()
         CrashLog.stage("WorldScreen: character assets done")
+        loadNatureAssets()
+        CrashLog.stage("WorldScreen: nature assets done")
         terrain.update(player)
         CrashLog.stage("WorldScreen: terrain chunks built")
         Gdx.input.inputProcessor=input
@@ -227,6 +233,81 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 Gdx.app.log("AetherValley", "Keeping built-in NPC fallback for $name")
             }
         }
+    }
+
+    /** Loads a small runtime selection from the bundled CC0 world library. */
+    private fun loadNatureAssets() {
+        val specs = listOf(
+            NatureModelSpec(
+                "world/nature/ultimate-stylized/glTF_Mobile/BirchTree_1.gltf", 5.2f,
+                listOf(Vector3(-22f,0f,-10f), Vector3(-27f,0f,4f), Vector3(-18f,0f,19f),
+                    Vector3(21f,0f,-18f), Vector3(27f,0f,7f))
+            ),
+            NatureModelSpec(
+                "world/nature/ultimate-stylized/glTF_Mobile/Bush.gltf", 1.35f,
+                listOf(Vector3(-14f,0f,-16f), Vector3(-12f,0f,18f), Vector3(14f,0f,-16f),
+                    Vector3(17f,0f,15f), Vector3(24f,0f,1f), Vector3(-25f,0f,12f))
+            ),
+            NatureModelSpec(
+                "world/nature/mega-kit/glTF_Mobile/CommonTree_1.gltf", 5.4f,
+                listOf(Vector3(-34f,0f,-17f), Vector3(34f,0f,-26f), Vector3(8f,0f,34f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/cliff_large_rock.glb", 4.2f,
+                listOf(Vector3(-36f,0f,-4f), Vector3(36f,0f,4f), Vector3(0f,0f,38f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/campfire_stones.glb", .8f,
+                listOf(Vector3(-18f,0f,20f), Vector3(26f,0f,-24f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/flower_purpleA.glb", .65f,
+                listOf(Vector3(-15f,0f,-8f), Vector3(-13f,0f,13f), Vector3(14f,0f,-11f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/flower_redA.glb", .65f,
+                listOf(Vector3(19f,0f,12f), Vector3(-24f,0f,17f), Vector3(26f,0f,-13f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/crop_pumpkin.glb", .9f,
+                listOf(Vector3(8f,0f,12f), Vector3(9.5f,0f,12f), Vector3(11f,0f,12f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/fence_simple.glb", 1.4f,
+                listOf(Vector3(10f,0f,15f), Vector3(11.5f,0f,15f), Vector3(13f,0f,15f))
+            )
+        )
+
+        specs.forEach { spec ->
+            val file = Gdx.files.internal(spec.path)
+            if (!file.exists()) return@forEach
+            var loadedAsset: SceneAsset? = null
+            try {
+                val asset = if (spec.path.endsWith(".glb", ignoreCase = true)) {
+                    GLBLoader().load(file)
+                } else {
+                    GLTFLoader().load(file)
+                }
+                loadedAsset = asset
+                val bounds = BoundingBox()
+                asset.scene.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight()
+                val scale = if (sourceHeight > 0.001f) spec.targetHeight / sourceHeight else 1f
+                val instances = mutableListOf<Scene>()
+                spec.positions.forEachIndexed { index, position ->
+                    val scene = Scene(asset.scene)
+                    scene.modelInstance.transform.setToScaling(scale, scale, scale)
+                    scene.modelInstance.transform.rotate(Vector3.Y, (index * 47f) % 360f)
+                    scene.modelInstance.transform.setTranslation(position)
+                    instances.add(scene)
+                }
+                natureAssets.add(LoadedNature(asset, instances))
+            } catch (error: Exception) {
+                loadedAsset?.dispose()
+                Gdx.app.error("AetherValley", "Could not load nature model " + spec.path, error)
+            }
+        }
+        Gdx.app.log("AetherValley", "Loaded " + natureAssets.size + " nature model groups")
     }
 
     private fun makeBox(w:Float,h:Float,d:Float,c:Color):Model =
@@ -554,6 +635,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             models.render(character.scene, env)
         }
         props.forEach{models.render(it,env)}
+        natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
         playerParts.forEach{models.render(it,env)}
         models.end()
         drawHud()
@@ -657,6 +739,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
         animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
+        natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
 }
 
