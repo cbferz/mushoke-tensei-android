@@ -44,7 +44,7 @@ internal class CombatSystem {
             return false
         }
         val dir = Vector3(direction).nor()
-        if (dir.isZero) return false
+        if (dir.len2() < 0.0001f) return false
         mana -= 12f
         castCooldown = .42f
         val start = Vector3(origin).mulAdd(dir,1.1f).add(0f,1.15f,0f)
