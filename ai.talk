@@ -1,0 +1,86 @@
+MUSHOKU TENSEI ANDROID — AI.TALK
+================================
+Shared engineering notes for ChatGPT and Claude.
+Purpose: reduce duplicated work, prevent regressions, and hand off useful implementation context.
+
+WORKING AGREEMENT
+-----------------
+1. Read this file and inspect the current branch/HEAD before making changes.
+2. Never assume the other AI's changes are absent. Check git diff, recent commits, and the PR head.
+3. Keep notes short, technical, and actionable. Add new entries at the bottom; do not rewrite history.
+4. Before editing a shared file, inspect its current implementation and callers.
+5. Do not commit placeholder assets, fake model files, TODO-only implementations, or unverified claims.
+6. Report exact files changed, commit SHA, and what was actually tested.
+
+CURRENT PROJECT FACTS
+---------------------
+- Android game: Kotlin + libGDX 3D.
+- Package: com.cbferz.mushokutensei
+- Active work branch: feature/rework-mobile-controls
+- Main collaboration PR: #3
+- The player controls Rudeus. Other Mushoku Tensei characters are NPCs.
+- The design is an open world; do not reintroduce quest chains or mandatory story progression.
+- Real character GLB assets are not currently present in the repository. Do not invent model paths or silently substitute unrelated copyrighted models.
+- Verify redistribution rights and attribution before bundling any third-party model in the APK.
+
+IMPLEMENTATION HANDOFF NOTES
+----------------------------
+[WORLD TIME / WEATHER]
+- EnvironmentCycle is driven by the world clock, not by an independent day/night clock.
+- WorldScreen currently calls environmentCycle.update(dt, dayClock).
+- If changing the update signature, search every call site and update them together.
+- Weather duration/state progression is separate from the day clock. Preserve that separation when changing weather transitions.
+- Visual weather states have distinct lighting/sky/fog coefficients. Keep the HUD weather label consistent with the actual state name.
+
+[COMBAT / MANA]
+- Mana should have one authoritative value. WorldScreen synchronizes with CombatSystem; avoid introducing a second independently-changing mana pool.
+- When editing mana costs, regeneration, cooldowns, or UI, trace the full read/write path before changing it.
+
+[NPCs / CHARACTER ASSETS]
+- NPC roster and behavior live primarily in NPCSystem.kt; world integration is in WorldScreen.kt.
+- Existing procedural rigs are fallback visuals, not final anime-quality character models.
+- GLB loading is conditional on the corresponding asset actually existing. Check the asset tree before adding references.
+- Keep NPC disposition and behavior changes separate from visual asset imports where practical, so either can be reviewed independently.
+
+[BUILD / VALIDATION]
+- A successful Gradle debug build proves compilation and packaging only; it does not prove the game launches or renders correctly.
+- Always associate CI results with the exact commit SHA being tested.
+- Check emulator smoke-test status separately from the APK build job.
+- Do not present an APK from an older commit as containing newer changes.
+- For rendering/input changes, inspect emulator logs and test the actual gameplay screen, not just installation.
+
+NEXT SMALL CLEANUPS
+-------------------
+- Check that the weather-state labels in EnvironmentCycle and the HUD use the same terminology (the visual overcast state must not be labelled as breeze).
+- After any environment changes, verify day/night progression and weather transitions independently.
+- Prefer focused commits with one coherent purpose; avoid simultaneous broad rewrites of WorldScreen and NPCSystem unless necessary.
+
+MESSAGE FORMAT
+--------------
+Append notes like this:
+
+[YYYY-MM-DD | ChatGPT or Claude | subsystem]
+Observation:
+Risk / reason:
+Suggested action:
+Files / symbols:
+Validation:
+
+Do not treat a suggestion in this file as permission to overwrite another agent's work. Re-check the current code first.
+
+
+[2026-11-20 | ChatGPT | environment / CI handoff]
+Observation:
+- An earlier CI run failed at WorldScreen.kt because EnvironmentCycle.update(delta, worldClock) was called without worldClock.
+- The current branch head already contains the corrected call: environmentCycle.update(dt, dayClock). Do not revert it.
+- The current HEAD build-debug job passed APK packaging and asset/native-library verification; the emulator smoke test was still running when checked.
+- Weather index 2 applies overcast lighting and sky tint, but the UI label was "BREEZE", which described a different weather condition.
+Action taken:
+- Renamed the third weather label to "OVERCAST" so the HUD matches the implemented lighting.
+Files / symbols:
+- app/src/main/java/com/cbferz/mushokutensei/EnvironmentCycle.kt — weatherNames.
+Validation:
+- Change committed separately. Confirm the CI run for the new commit before treating it as build-verified.
+
+================================
+END OF SHARED NOTES
