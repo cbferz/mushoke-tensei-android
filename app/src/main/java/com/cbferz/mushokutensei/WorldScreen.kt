@@ -46,6 +46,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val terrain = Terrain(builder, usage)
     private val audio = AudioManager()
     private val combat = CombatSystem()
+    private val npcSystem by lazy {
+        NPCSystem(builder, { x, z, radius -> terrain.blocked(x, z, radius) }) { damage ->
+            health = (health - damage).coerceAtLeast(0f)
+            if (health <= 0f) notify("You were defeated. Return to the village to recover.")
+        }
+    }
     private val hud = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
@@ -55,17 +61,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val playerParts = mutableListOf<ModelInstance>()
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
-    private data class LoadedCharacter(val asset: SceneAsset, val scene: Scene)
     private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
     private data class NatureModelSpec(val path: String, val targetHeight: Float, val positions: List<Vector3>)
-    private val animeCharacters = linkedMapOf<String, LoadedCharacter>()
     private val natureAssets = mutableListOf<LoadedNature>()
-    private val characterFiles = listOf(
-        Triple("Rudeus Greyrat", "characters/rudeus.glb", Vector3(-5f, 0f, -3.5f)),
-        Triple("Roxy Migurdia", "characters/roxy.glb", Vector3(5f, 0f, 1f)),
-        Triple("Sylphiette", "characters/sylphie.glb", Vector3(11f, 0f, 4f)),
-        Triple("Eris Boreas Greyrat", "characters/eris.glb", Vector3(8f, 0f, 8f))
-    )
     private val crystals = listOf(Vector2(3f,-5f), Vector2(13f,2f), Vector2(-9f,8f), Vector2(-15f,-8f), Vector2(19f,-12f), Vector2(1f,17f))
     private val moonflowers = listOf(Vector2(-17f,5f), Vector2(18f,13f), Vector2(-22f,-18f))
     private val runestones = listOf(Vector2(23f,-5f), Vector2(-25f,15f), Vector2(7f,24f))
@@ -236,8 +234,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         CrashLog.stage("WorldScreen: player built")
         buildVillage()
         CrashLog.stage("WorldScreen: village built")
-        loadLicensedCharacterAssets()
-        CrashLog.stage("WorldScreen: character assets done")
+        npcSystem.totalCount // Force NPC creation on the GL thread after GDX initialization.
+        CrashLog.stage("WorldScreen: NPC roster initialized")
         loadNatureAssets()
         CrashLog.stage("WorldScreen: nature assets done")
         terrain.update(player)
@@ -245,34 +243,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
         CrashLog.stage("WorldScreen.show: end")
-    }
-
-    /** Loads only locally bundled, authorized GLB character assets. Missing files are harmless. */
-    private fun loadLicensedCharacterAssets() {
-        characterFiles.forEach { (name, path, position) ->
-            val file = Gdx.files.internal(path)
-            if (!file.exists()) return@forEach
-            try {
-                val asset = GLBLoader().load(file)
-                val scene = Scene(asset.scene)
-                val bounds = BoundingBox()
-                scene.modelInstance.calculateBoundingBox(bounds)
-                val modelHeight = bounds.getHeight()
-                val scale = if (modelHeight > 0.001f) 1.8f / modelHeight else 1f
-                scene.modelInstance.transform.setToScaling(scale, scale, scale)
-                scene.modelInstance.transform.setTranslation(position)
-                scene.animationController?.let { controller ->
-                    if (scene.modelInstance.animations.size > 0) {
-                        controller.setAnimation(scene.modelInstance.animations.first().id, -1)
-                    }
-                }
-                animeCharacters[name] = LoadedCharacter(asset, scene)
-                notify("$name joined the valley.")
-            } catch (error: Exception) {
-                Gdx.app.error("AetherValley", "Could not load $path", error)
-                Gdx.app.log("AetherValley", "Keeping built-in NPC fallback for $name")
-            }
-        }
     }
 
     /** Loads a small runtime selection from the bundled CC0 world library. */
@@ -565,43 +535,16 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     private fun interact() {
-        val p=Vector2(player.x,player.z)
-        val nearbyCharacter = characterFiles.firstOrNull { (name, _, position) ->
-            name in animeCharacters && p.dst2(position.x, position.z) < 10f
-        }
-        if (nearbyCharacter != null) {
-            val (name, _, _) = nearbyCharacter
-            val lines = when (name) {
-                "Rudeus Greyrat" -> listOf(
-                    "Rudeus: This valley has a strange flow of mana. I want to understand its source.",
-                    "Rudeus: The shrine may be connected to the ancient teleportation ruins.",
-                    "Rudeus: If we restore the crystals, perhaps the valley will reveal its secret."
-                )
-                "Roxy Migurdia" -> listOf(
-                    "Roxy: A good mage observes before casting. The land itself can teach you.",
-                    "Roxy: Your mana recovers slowly. Use spells with purpose, not panic.",
-                    "Roxy: The runestones carry traces of an old water-based enchantment."
-                )
-                "Sylphiette" -> listOf(
-                    "Sylphiette: The village feels peaceful, but the forest is full of surprises.",
-                    "Sylphiette: I found unusual flowers near the eastern ridge. They glow after sunset.",
-                    "Sylphiette: Please take care while exploring. The valley is larger than it looks."
-                )
-                else -> listOf(
-                    "Eris: You look like you could use some training. Keep moving and stay alert!",
-                    "Eris: There are old stones beyond the village. I wonder who built them.",
-                    "Eris: Come back when you have explored more. I want to hear about your discoveries."
-                )
-            }
-            val step = dialogueSteps[name] ?: 0
-            dialogueSpeaker = name
-            dialogueText = lines[step % lines.size]
-            dialogueSteps[name] = step + 1
+        val npcDialogue = npcSystem.talkNearest(player)
+        if (npcDialogue != null) {
+            dialogueSpeaker = npcDialogue.first
+            dialogueText = npcDialogue.second
             dialogueVisible = true
-            notify("$name is talking.")
+            notify(npcDialogue.first + " is talking.")
             noticeTime = 12f
             return
         }
+        val p=Vector2(player.x,player.z)
         if(p.dst2(5f,1f)<10f){
             if(quest==0){quest=1;notify("Guide: Find six Aether Crystals and bring them to the shrine.")}
             else if(collected.size>=6){quest=2;xp+=100;level=2;notify("Quest complete! The shrine is restored. +100 XP")}
@@ -692,6 +635,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val dt=delta.coerceIn(0f,.05f)
         move(dt)
         combat.update(dt, player)
+        npcSystem.update(dt, player)
         val area = when {
             abs(player.x) > 20f || abs(player.z) > 18f -> "ruins"
             player.x in -12f..12f && player.z in -13f..14f -> "village"
@@ -715,13 +659,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         updateCamera(Gdx.graphics.width,Gdx.graphics.height)
         models.begin(camera)
         terrain.render(models,env)
-        animeCharacters.values.forEach { character ->
-            character.scene.animationController?.update(dt)
-            models.render(character.scene, env)
-        }
         props.forEach{models.render(it,env)}
         natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
         playerParts.forEach{models.render(it,env)}
+        npcSystem.render(models, env)
         combat.render(models, env)
         models.end()
         drawHud()
@@ -781,6 +722,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT",24f,h-20f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
+        font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
         font.draw(hud,"CRYSTALS "+collected.size+"/6",24f,h-68f)
         font.data.setScale(.72f)
         font.draw(hud,"QUEST",w*.91f,h*.94f);font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
@@ -846,7 +788,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(disposed)return
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose()
-        animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
+        npcSystem.dispose()
         natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
 }
