@@ -28,7 +28,6 @@ internal class CombatSystem {
     private var spawnClock = 0f
     private var castCooldown = 0f
     var mana = 100f
-        private set
     var defeated = 0
         private set
     var lastMessage = "Arcane Bolt ready"
