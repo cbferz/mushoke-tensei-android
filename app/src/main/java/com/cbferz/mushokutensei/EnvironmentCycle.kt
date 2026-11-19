@@ -34,14 +34,22 @@ class EnvironmentCycle(private val environment: Environment) {
     }
 
     private fun applyLighting(level: Float) {
-        val strength = 0.18f + level * 0.72f
+        val weatherLight = when (weatherIndex) {
+            1 -> 0.82f // Mist softens direct sunlight.
+            2 -> 0.90f // Overcast skies reduce contrast.
+            else -> 1f
+        }
+        val strength = (0.18f + level * 0.72f) * weatherLight
         val ambient = Color(
             0.16f + level * 0.52f,
             0.19f + level * 0.53f,
             0.28f + level * 0.48f,
             1f
         )
-        if (weatherIndex == 1) ambient.mul(0.76f, 0.79f, 0.84f, 1f)
+        when (weatherIndex) {
+            1 -> ambient.mul(0.76f, 0.79f, 0.84f, 1f)
+            2 -> ambient.mul(0.88f, 0.90f, 0.94f, 1f)
+        }
         environment.set(ColorAttribute(ColorAttribute.AmbientLight, ambient))
 
         val sunColor = if (level < 0.22f) {
@@ -66,7 +74,10 @@ class EnvironmentCycle(private val environment: Environment) {
             0.12f + daylight * 0.68f,
             1f
         )
-        if (weatherIndex == 1) color.mul(0.72f, 0.78f, 0.86f, 1f)
+        when (weatherIndex) {
+            1 -> color.mul(0.72f, 0.78f, 0.86f, 1f)
+            2 -> color.mul(0.88f, 0.90f, 0.96f, 1f)
+        }
         return color
     }
 
