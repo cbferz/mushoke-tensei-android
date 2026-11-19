@@ -512,7 +512,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     private fun move(dt: Float) {
-        var forward = -stick.y
+        // Touch coordinates are converted to bottom-left origin in the input handler,
+        // so positive stick.y already means the player is being pushed forward/up.
+        var forward = stick.y
         var strafe = stick.x
         if (Gdx.input.isKeyPressed(Input.Keys.W) || Gdx.input.isKeyPressed(Input.Keys.UP)) forward += 1f
         if (Gdx.input.isKeyPressed(Input.Keys.S) || Gdx.input.isKeyPressed(Input.Keys.DOWN)) forward -= 1f
