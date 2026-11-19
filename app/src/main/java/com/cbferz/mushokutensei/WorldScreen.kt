@@ -807,7 +807,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         hud.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
     }
-    private fun action(x:Float,y:Float){shapes.color=Color(.12f,.25f,.34f,.86f);shapes.circle(x,y,46f)}
     private fun action(x: Float, y: Float, radius: Float, label: String) {
         shapes.color = Color(.035f,.09f,.14f,.78f)
         shapes.circle(x, y, radius + 5f)
