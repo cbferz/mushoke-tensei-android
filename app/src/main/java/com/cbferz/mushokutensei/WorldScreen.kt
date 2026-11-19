@@ -74,12 +74,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val collectedFlowers = mutableSetOf<Int>().apply { addAll(0 until saved.herbsCollected.coerceIn(0,3)) }
     private val collectedRunes = mutableSetOf<Int>().apply { addAll(0 until saved.runesCollected.coerceIn(0,3)) }
     private val openedChests = mutableSetOf<Int>().apply { for(i in 0..2) if((saved.openedChests and (1 shl i)) != 0) add(i) }
-    private var herbQuest = saved.herbQuestStage.coerceIn(0,2)
-    private var runeQuest = saved.runeQuestStage.coerceIn(0,2)
     private var staticPropCount = 0
     private val collected = mutableSetOf<Int>().apply { addAll(0 until saved.collectedSeeds.coerceIn(0,6)) }
     private var mana = saved.mana.coerceIn(0f,100f)
-    private var quest = saved.questStage.coerceIn(0,2)
     private var health = saved.health
     private var potionCount = saved.potions
     private var xp = saved.experience
@@ -115,7 +112,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var dialogueSpeaker = ""
     private var dialogueVisible = false
     private val dialogueSteps = mutableMapOf<String, Int>()
-    private var questVisible = true
     private var inventoryVisible = false
     private var mapVisible = false
     private var disposed = false
@@ -154,7 +150,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             // Small utility strip is kept at the top edge, away from movement and camera gestures.
             if (y > h * .82f && x > w * .58f) {
                 when {
-                    controlHit(x, y, .94f, .91f) -> questVisible = !questVisible
                     controlHit(x, y, .82f, .91f) -> inventoryVisible = !inventoryVisible
                     controlHit(x, y, .70f, .91f) -> mapVisible = !mapVisible
                     else -> { lookPointer = pointer; lastX = x; lastY = y }
@@ -207,7 +202,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
                 Input.Keys.I -> inventoryVisible = !inventoryVisible
-                Input.Keys.J -> questVisible = !questVisible
             }
             return false
         }
@@ -581,24 +575,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             return
         }
         val p=Vector2(player.x,player.z)
-        if(p.dst2(5f,1f)<10f){
-            if(quest==0){quest=1;notify("Guide: Find six Aether Crystals and bring them to the shrine.")}
-            else if(collected.size>=6){quest=2;xp+=100;level=2;notify("Quest complete! The shrine is restored. +100 XP")}
-            else notify("Guide: "+(6-collected.size)+" crystals remain. Follow the blue glow.")
-            saveGame();return
-        }
-        if(p.dst2(-5f,0f)<9f){
-            if(herbQuest==0){herbQuest=1;notify("Herbalist: Could you find three Moonflowers around the valley?")}
-            else if(collectedFlowers.size>=3&&herbQuest==1){herbQuest=2;xp+=60;potionCount++;notify("Herbalist: Wonderful! +60 XP and a potion.")}
-            else notify("Herbalist: Moonflowers found "+collectedFlowers.size+"/3.")
-            saveGame();return
-        }
-        if(p.dst2(11f,4f)<9f){
-            if(runeQuest==0){runeQuest=1;notify("Archivist: Find three ancient runestones beyond the village.")}
-            else if(collectedRunes.size>=3&&runeQuest==1){runeQuest=2;xp+=80;mana=100f;notify("Archivist: The runes are restored. +80 XP, mana restored.")}
-            else notify("Archivist: Runestones found "+collectedRunes.size+"/3.")
-            saveGame();return
-        }
         val chestIndex=chests.indices.firstOrNull{it !in openedChests && p.dst2(chests[it])<8f}
         if(chestIndex!=null){
             openedChests.add(chestIndex);potionCount++;xp+=20
@@ -608,19 +584,18 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val flowerIndex=moonflowers.indices.firstOrNull{it !in collectedFlowers && p.dst2(moonflowers[it])<8f}
         if(flowerIndex!=null){
             collectedFlowers.add(flowerIndex);xp+=8
-            notify("Moonflower gathered: "+collectedFlowers.size+"/3")
+            notify("Moonflower gathered · discovered "+collectedFlowers.size+"/3")
             rebuildCrystals();saveGame();return
         }
         val runeIndex=runestones.indices.firstOrNull{it !in collectedRunes && p.dst2(runestones[it])<8f}
         if(runeIndex!=null){
             collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);xp+=12
-            notify("Ancient runestone discovered: "+collectedRunes.size+"/3")
+            notify("Ancient runestone discovered · "+collectedRunes.size+"/3")
             rebuildCrystals();saveGame();return
         }
         if(p.dst2(0f,-11f)<12f){
-            if(quest==1&&collected.size>=6){quest=2;xp+=100;level=2;notify("The shrine awakens. Warm light fills the valley!")}
-            else notify("The shrine is quiet. Speak to the village guide.")
-            saveGame();return
+            notify("An old shrine stands among the valley ruins. Its symbols respond faintly to mana.")
+            return
         }
         val nearest=crystals.indices.filter{it !in collected}.minByOrNull{p.dst2(crystals[it])}
         if(nearest!=null&&p.dst2(crystals[nearest])<8f){
@@ -659,10 +634,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private fun saveGame(){
         LocalSave.store(SaveData(
             playerX=player.x,playerZ=player.z,mana=mana,
-            collectedSeeds=collected.size,questStage=quest,
+            collectedSeeds=collected.size,
             health=health,potions=potionCount,experience=xp,level=level,dayClock=dayClock,
             herbsCollected=collectedFlowers.size,runesCollected=collectedRunes.size,
-            herbQuestStage=herbQuest,runeQuestStage=runeQuest,
+            
             openedChests=openedChests.fold(0){mask,i->mask or (1 shl i)}
         ))
     }
@@ -763,17 +738,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
         font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
-        font.draw(hud,"CRYSTALS "+collected.size+"/6",24f,h-68f)
+        font.draw(hud,"AETHER "+collected.size+"/6",24f,h-68f)
         font.data.setScale(.72f)
-        font.draw(hud,"QUEST",w*.91f,h*.94f);font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
-        if(questVisible){
-            font.color=Color(.95f,.88f,.68f,1f)
-            font.draw(hud,"QUEST • "+if(quest==2)"SHRINE RESTORED" else if(quest==1)"Find six Aether Crystals" else "Speak to the village guide",24f,h-96f)
-            font.color=Color.WHITE
-            font.draw(hud,if(quest==2)"The valley is at peace." else "Guide: beside the village houses",24f,h-116f)
-            font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.68f)
-            font.draw(hud,"SIDE • Moonflowers "+collectedFlowers.size+"/3  |  Runes "+collectedRunes.size+"/3",24f,h-136f)
-        }
+        font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
+        font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.68f)
+        font.draw(hud,"FREE EXPLORATION · MOONFLOWERS "+collectedFlowers.size+"/3 · RUNESTONES "+collectedRunes.size+"/3",24f,h-116f)
+        font.color=Color.WHITE
         if(inventoryVisible){
             font.color=Color(.95f,.91f,.78f,1f);font.data.setScale(1.05f)
             font.draw(hud,"ADVENTURER'S SATCHEL",w*.35f,h*.67f)
@@ -802,7 +772,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }
         if(noticeTime>0f){font.color=Color(.98f,.92f,.72f,1f);font.data.setScale(.95f);font.draw(hud,notice,w*.28f,h*.16f)}
         font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.72f)
-        font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  J: quest  •  BACK: menu",18f,18f)
+        font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  M: map  •  BACK: menu",18f,18f)
         hud.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
     }
