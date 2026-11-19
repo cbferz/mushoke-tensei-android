@@ -482,7 +482,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(stick.len2()>stickRadius*stickRadius)stick.setLength(stickRadius)
         stick.scl(1f/stickRadius)
     }
-    private fun controlRadius(): Float = (minOf(Gdx.graphics.width, Gdx.graphics.height) * .052f).coerceIn(30f, 54f)
+    private fun controlRadius(): Float = (minOf(Gdx.graphics.width, Gdx.graphics.height) * .075f).coerceIn(42f, 62f)
 
     private fun controlHit(x: Float, y: Float, nx: Float, ny: Float): Boolean {
         val dx = x - Gdx.graphics.width * nx
@@ -521,7 +521,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val speed = if (running) 5.2f else 3.0f
         val response = if (moving) 13f else 17f
         moveVelocity.x += (desiredX * speed - moveVelocity.x) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
-        moveVelocity.y += (desiredZ * speed - moveVelocity.y) * (1f - kotlin.math.exp(-response * dt))
+        moveVelocity.y += (desiredZ * speed - moveVelocity.y) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
         if (!moving && moveVelocity.len2() < .0025f) moveVelocity.setZero()
 
         if (moving) {
@@ -722,7 +722,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
         shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
         shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
-        stickRadius = (minOf(w, h) * .105f).coerceIn(58f, 96f)
+        stickRadius = (minOf(w, h) * .12f).coerceIn(66f, 104f)
         val stickX = w * .145f
         val stickY = h * .19f
         shapes.color = Color(.025f,.045f,.075f,.48f); shapes.circle(stickX, stickY, stickRadius + 15f)
