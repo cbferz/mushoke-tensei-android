@@ -289,13 +289,14 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                     GLTFLoader().load(file)
                 }
                 loadedAsset = asset
+                val firstScene = Scene(asset.scene)
                 val bounds = BoundingBox()
-                asset.scene.modelInstance.calculateBoundingBox(bounds)
+                firstScene.modelInstance.calculateBoundingBox(bounds)
                 val sourceHeight = bounds.getHeight()
                 val scale = if (sourceHeight > 0.001f) spec.targetHeight / sourceHeight else 1f
                 val instances = mutableListOf<Scene>()
                 spec.positions.forEachIndexed { index, position ->
-                    val scene = Scene(asset.scene)
+                    val scene = if (index == 0) firstScene else Scene(asset.scene)
                     scene.modelInstance.transform.setToScaling(scale, scale, scale)
                     scene.modelInstance.transform.rotate(Vector3.Y, (index * 47f) % 360f)
                     scene.modelInstance.transform.setTranslation(position)
