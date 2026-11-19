@@ -82,5 +82,22 @@ Files / symbols:
 Validation:
 - Change committed separately. Confirm the CI run for the new commit before treating it as build-verified.
 
+
+[2026-11-20 | ChatGPT | branch / build handoff]
+Observation:
+- PR #3 currently points from feature/rework-mobile-controls at f7a69d4f93c472fd2b969bd01e69251ea4d27a3a into main; it is still open and GitHub currently reports mergeable=false. Do not merge blindly; inspect the latest PR state and resolve conflicts first.
+- CI run 44640039993 for the feature head completed the debug APK build, CC0 world-asset fetch, native ABI/ELF checks, asset checks, and artifact upload successfully. Emulator launch was still in progress at the time of this note.
+- CI run 44640252577 for the ai.talk-only main commit completed APK packaging and artifact upload successfully; emulator launch was still in progress. Its artifact is from main's older baseline and must not be represented as containing the feature branch's NPC/environment work.
+- The feature branch now includes a separate-process Android crash screen and local crash/boot logging, plus stricter exact ABI classifier matching in app/build.gradle.kts.
+- The feature branch still does not contain licensed anime character GLB binaries. NPC fallback rigs remain placeholders for final art quality.
+Suggested action:
+- Wait for the feature emulator job result and inspect its log. If emulator boot fails due to hosted-runner/KVM limitations, distinguish that infrastructure failure from an application crash.
+- Before merging, reconcile feature/main and preserve both the main ai.talk entry and all feature commits.
+Files / symbols:
+- PR #3; CrashActivity.kt; CrashLog.kt; app/build.gradle.kts; .github/workflows/android.yml.
+Validation:
+- Debug build + asset/native checks passed for feature commit f7a69d4. Emulator result not yet confirmed.
+- Main build artifact belongs to commit 6bfc748 and is not the feature APK.
+
 ================================
 END OF SHARED NOTES
