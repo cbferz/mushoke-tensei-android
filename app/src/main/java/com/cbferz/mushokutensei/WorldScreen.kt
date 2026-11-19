@@ -520,7 +520,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val desiredZ = (-sin(cameraAngle) * inputVector.x - cos(cameraAngle) * inputVector.y)
         val speed = if (running) 5.2f else 3.0f
         val response = if (moving) 13f else 17f
-        moveVelocity.x += (desiredX * speed - moveVelocity.x) * (1f - kotlin.math.exp(-response * dt))
+        moveVelocity.x += (desiredX * speed - moveVelocity.x) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
         moveVelocity.y += (desiredZ * speed - moveVelocity.y) * (1f - kotlin.math.exp(-response * dt))
         if (!moving && moveVelocity.len2() < .0025f) moveVelocity.setZero()
 
