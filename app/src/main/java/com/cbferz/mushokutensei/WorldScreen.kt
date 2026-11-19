@@ -61,6 +61,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val playerParts = mutableListOf<ModelInstance>()
     private var playerCharacterAsset: SceneAsset? = null
     private var playerCharacterScene: Scene? = null
+    private var playerCharacterScale = 1f
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
@@ -339,6 +340,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 scene.modelInstance.calculateBoundingBox(bounds)
                 val modelHeight = bounds.getHeight()
                 val scale = if (modelHeight > .001f) 1.8f / modelHeight else 1f
+                playerCharacterScale = scale
                 scene.modelInstance.transform.setToScaling(scale, scale, scale)
                 scene.modelInstance.transform.setTranslation(player)
                 playerCharacterAsset = asset
@@ -458,8 +460,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun syncPlayer() {
         playerCharacterScene?.let { scene ->
-            scene.modelInstance.transform.setToTranslation(player)
+            scene.modelInstance.transform.setToScaling(playerCharacterScale, playerCharacterScale, playerCharacterScale)
             scene.modelInstance.transform.rotate(Vector3.Y, facingYaw)
+            scene.modelInstance.transform.setTranslation(player)
             return
         }
         if(playerParts.size<11)return
