@@ -80,6 +80,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var health = saved.health
     private var potionCount = saved.potions
     private var xp = saved.experience
+    private var lastCombatDefeated = 0
     private var level = saved.level
     private var yaw = 35f
     private var pitch = 18f
@@ -577,19 +578,19 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val p=Vector2(player.x,player.z)
         val chestIndex=chests.indices.firstOrNull{it !in openedChests && p.dst2(chests[it])<8f}
         if(chestIndex!=null){
-            openedChests.add(chestIndex);potionCount++;xp+=20
+            openedChests.add(chestIndex);potionCount++;awardExperience(20)
             notify("Hidden chest opened! +1 potion, +20 XP.")
             rebuildCrystals();saveGame();return
         }
         val flowerIndex=moonflowers.indices.firstOrNull{it !in collectedFlowers && p.dst2(moonflowers[it])<8f}
         if(flowerIndex!=null){
-            collectedFlowers.add(flowerIndex);xp+=8
+            collectedFlowers.add(flowerIndex);awardExperience(8)
             notify("Moonflower gathered · discovered "+collectedFlowers.size+"/3")
             rebuildCrystals();saveGame();return
         }
         val runeIndex=runestones.indices.firstOrNull{it !in collectedRunes && p.dst2(runestones[it])<8f}
         if(runeIndex!=null){
-            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);xp+=12
+            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);awardExperience(12)
             notify("Ancient runestone discovered · "+collectedRunes.size+"/3")
             rebuildCrystals();saveGame();return
         }
@@ -599,7 +600,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }
         val nearest=crystals.indices.filter{it !in collected}.minByOrNull{p.dst2(crystals[it])}
         if(nearest!=null&&p.dst2(crystals[nearest])<8f){
-            collected.add(nearest);mana=(mana+12f).coerceAtMost(100f);xp+=15
+            collected.add(nearest);mana=(mana+12f).coerceAtMost(100f);awardExperience(15)
             notify("Aether Crystal collected: "+collected.size+"/6  •  +15 XP")
             rebuildCrystals();saveGame()
         }else notify("Nothing nearby. Explore the valley.")
@@ -622,7 +623,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         crystals.indices.filter{it !in collected}.forEach{i->
             if(p.dst2(crystals[i])<36f){collected.add(i);count++}
         }
-        if(count>0){xp+=count*15;mana=(mana+count*4f).coerceAtMost(100f);rebuildCrystals();saveGame()}
+        if(count>0){awardExperience(count*15);mana=(mana+count*4f).coerceAtMost(100f);rebuildCrystals();saveGame()}
         notify(if(count>0)"Aether Pulse resonated with "+count+" crystal(s)." else "Aether Pulse released. The air shimmers.")
     }
     private fun usePotion() {
@@ -631,6 +632,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         potionCount--;health=(health+35f).coerceAtMost(100f);notify("Restoration potion used.")
     }
     private fun notify(text:String){notice=text;noticeTime=3.5f}
+
+    /** Exploration and combat grant experience; progression never depends on quests. */
+    private fun awardExperience(amount: Int) {
+        if (amount <= 0) return
+        xp = (xp + amount).coerceAtMost(2_000_000_000)
+        while (level < 99 && xp >= level * 100) level++
+    }
     private fun saveGame(){
         LocalSave.store(SaveData(
             playerX=player.x,playerZ=player.z,mana=mana,
@@ -646,6 +654,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val dt=delta.coerceIn(0f,.05f)
         move(dt)
         combat.update(dt, player)
+        val newDefeats = (combat.defeated - lastCombatDefeated).coerceAtLeast(0)
+        if (newDefeats > 0) awardExperience(newDefeats * 25)
+        lastCombatDefeated = combat.defeated
         npcSystem.update(dt, player)
         val area = when {
             abs(player.x) > 20f || abs(player.z) > 18f -> "ruins"
