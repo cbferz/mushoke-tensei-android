@@ -6,6 +6,7 @@ OUT="$ROOT/app/src/main/assets/world"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+rm -rf "$OUT"
 mkdir -p "$OUT/nature/ultimate-stylized" "$OUT/nature/mega-kit" "$OUT/kenney"
 
 echo "[assets] Fetching pinned CC0 nature libraries..."
@@ -66,11 +67,30 @@ The game uses only a curated selection of the models at runtime. The remaining
 models are bundled as the offline world asset library for future areas and updates.
 EOF
 
+python3 -m pip install --quiet --disable-pip-version-check "Pillow==11.1.0"
+
 python3 - "$OUT" <<'PY'
 import os, sys
 from pathlib import Path
+from PIL import Image
 
 root = Path(sys.argv[1])
+
+# Keep the default runtime texture set phone-friendly. Original high-resolution
+# maps remain in Textures_HD for a later optional quality setting.
+for pack in (root / "nature" / "ultimate-stylized" / "glTF",
+             root / "nature" / "mega-kit" / "glTF"):
+    for image_path in pack.iterdir():
+        if image_path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            continue
+        try:
+            with Image.open(image_path) as image:
+                if max(image.size) > 2048:
+                    image.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+                    image.save(image_path, optimize=True)
+        except Exception as exc:
+            raise SystemExit(f"Could not prepare mobile texture {image_path}: {exc}")
+
 files = [p for p in root.rglob("*") if p.is_file()]
 total = sum(p.stat().st_size for p in files)
 models = sum(1 for p in files if p.suffix.lower() in {".gltf", ".glb"})
