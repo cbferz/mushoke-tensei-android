@@ -87,7 +87,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var cameraDistance = 7f
     private val stick = Vector2()
     private val stickCenter = Vector2()
-    private val stickRadius = 72f
+    private var stickRadius = 72f
+    private val moveVelocity = Vector2()
+    private var facingYaw = 0f
     private var movePointer = -1
     private var lookPointer = -1
     private var runPointer = -1
@@ -119,66 +121,101 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         override fun touchDown(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
             val x = sx.toFloat()
             val y = Gdx.graphics.height - sy.toFloat()
-            activePointers.add(pointer)
             val w = Gdx.graphics.width.toFloat()
             val h = Gdx.graphics.height.toFloat()
-            if (x < w * .42f && y < h * .58f && movePointer == -1) {
+            activePointers.add(pointer)
+
+            // Left lower quadrant is reserved for movement. Right upper area is camera-look.
+            if (x < w * .46f && y < h * .62f && movePointer == -1) {
                 movePointer = pointer
-                stickCenter.set(w * .14f, h * .18f)
-                updateStick(x,y)
-            } else if (x > w * .56f) {
+                stickCenter.set(w * .145f, h * .19f)
+                updateStick(x, y)
+                return true
+            }
+
+            // Compact action cluster, with hit targets scaled to the device's short edge.
+            if (y < h * .43f && x > w * .56f) {
                 when {
-                    hit(x,y,.87f,.18f) -> jumpRequested = true
-                    hit(x,y,.87f,.39f) -> { running = true; runPointer = pointer }
-                    hit(x,y,.87f,.60f) -> interact()
-                    hit(x,y,.87f,.81f) -> castWard()
-                    hit(x,y,.72f,.81f) -> castPulse()
-                    hit(x,y,.57f,.81f) -> usePotion()
-                    hit(x,y,.96f,.94f) -> questVisible = !questVisible
-                    hit(x,y,.84f,.94f) -> inventoryVisible = !inventoryVisible
-                    hit(x,y,.72f,.94f) -> mapVisible = !mapVisible
-                    else -> { lookPointer = pointer; lastX=x; lastY=y }
+                    controlHit(x, y, .91f, .17f) -> jumpRequested = true
+                    controlHit(x, y, .77f, .17f) -> { running = true; runPointer = pointer }
+                    controlHit(x, y, .63f, .17f) -> interact()
+                    controlHit(x, y, .91f, .37f) -> castWard()
+                    controlHit(x, y, .77f, .37f) -> castPulse()
+                    controlHit(x, y, .63f, .37f) -> usePotion()
+                    else -> { lookPointer = pointer; lastX = x; lastY = y }
                 }
-            } else if (x < w*.25f && y < h*.22f) inventoryVisible = !inventoryVisible
-            return true
-        }
-        override fun touchDragged(sx:Int, sy:Int, pointer:Int):Boolean {
-            val x=sx.toFloat(); val y=Gdx.graphics.height-sy.toFloat()
-            if(pointer==movePointer) updateStick(x,y)
-            if(pointer==lookPointer) {
-                yaw=(yaw-(x-lastX)*.24f)%360f
-                pitch=(pitch+(y-lastY)*.15f).coerceIn(10f,48f)
-                lastX=x; lastY=y
+                return true
+            }
+
+            // Small utility strip is kept at the top edge, away from movement and camera gestures.
+            if (y > h * .82f && x > w * .58f) {
+                when {
+                    controlHit(x, y, .94f, .91f) -> questVisible = !questVisible
+                    controlHit(x, y, .82f, .91f) -> inventoryVisible = !inventoryVisible
+                    controlHit(x, y, .70f, .91f) -> mapVisible = !mapVisible
+                    else -> { lookPointer = pointer; lastX = x; lastY = y }
+                }
+                return true
+            }
+
+            if (x > w * .46f) {
+                lookPointer = pointer
+                lastX = x
+                lastY = y
             }
             return true
         }
-        override fun touchUp(sx:Int,sy:Int,pointer:Int,button:Int):Boolean {
-            activePointers.remove(pointer)
-            if(pointer==movePointer){movePointer=-1;stick.setZero()}
-            if(pointer==lookPointer) lookPointer=-1
-            if(pointer==runPointer){runPointer=-1;running=false}
-            if(activePointers.isEmpty()) running=false
+
+        override fun touchDragged(sx: Int, sy: Int, pointer: Int): Boolean {
+            val x = sx.toFloat()
+            val y = Gdx.graphics.height - sy.toFloat()
+            if (pointer == movePointer) updateStick(x, y)
+            if (pointer == lookPointer) {
+                val scale = (720f / Gdx.graphics.height.coerceAtLeast(1)).coerceIn(.65f, 1.35f)
+                yaw = (yaw - (x - lastX) * .19f * scale) % 360f
+                pitch = (pitch + (y - lastY) * .13f * scale).coerceIn(12f, 42f)
+                lastX = x
+                lastY = y
+            }
             return true
         }
-        override fun keyDown(key:Int):Boolean {
-            when(key) {
-                Input.Keys.ESCAPE,Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
-                Input.Keys.SPACE -> jumpRequested=true
-                Input.Keys.SHIFT_LEFT,Input.Keys.SHIFT_RIGHT -> running=true
+
+        override fun touchUp(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
+            activePointers.remove(pointer)
+            if (pointer == movePointer) {
+                movePointer = -1
+                stick.setZero()
+            }
+            if (pointer == lookPointer) lookPointer = -1
+            if (pointer == runPointer) {
+                runPointer = -1
+                running = false
+            }
+            return true
+        }
+
+        override fun keyDown(key: Int): Boolean {
+            when (key) {
+                Input.Keys.ESCAPE, Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
+                Input.Keys.SPACE -> jumpRequested = true
+                Input.Keys.SHIFT_LEFT, Input.Keys.SHIFT_RIGHT -> running = true
                 Input.Keys.E -> interact()
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
-                Input.Keys.I -> inventoryVisible=!inventoryVisible
-                Input.Keys.J -> questVisible=!questVisible
+                Input.Keys.I -> inventoryVisible = !inventoryVisible
+                Input.Keys.J -> questVisible = !questVisible
             }
             return false
         }
-        override fun keyUp(key:Int):Boolean {
-            if(key==Input.Keys.SHIFT_LEFT || key==Input.Keys.SHIFT_RIGHT) running=false
+
+        override fun keyUp(key: Int): Boolean {
+            if (key == Input.Keys.SHIFT_LEFT || key == Input.Keys.SHIFT_RIGHT) running = false
             return false
         }
-        override fun scrolled(x:Float,y:Float):Boolean {
-            cameraDistance=(cameraDistance+y*.6f).coerceIn(4f,11f); return true
+
+        override fun scrolled(x: Float, y: Float): Boolean {
+            cameraDistance = (cameraDistance + y * .6f).coerceIn(4f, 10f)
+            return true
         }
     }
 
@@ -445,9 +482,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(stick.len2()>stickRadius*stickRadius)stick.setLength(stickRadius)
         stick.scl(1f/stickRadius)
     }
-    private fun hit(x:Float,y:Float,nx:Float,ny:Float):Boolean {
-        val dx=x-Gdx.graphics.width*nx; val dy=y-Gdx.graphics.height*ny
-        return dx*dx+dy*dy<60f*60f
+    private fun controlRadius(): Float = (minOf(Gdx.graphics.width, Gdx.graphics.height) * .052f).coerceIn(30f, 54f)
+
+    private fun controlHit(x: Float, y: Float, nx: Float, ny: Float): Boolean {
+        val dx = x - Gdx.graphics.width * nx
+        val dy = y - Gdx.graphics.height * ny
+        val radius = controlRadius() * 1.18f
+        return dx * dx + dy * dy <= radius * radius
     }
 
     private fun updateCamera(w:Int,h:Int) {
@@ -463,28 +504,56 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         camera.up.set(Vector3.Y); camera.update()
     }
 
-    private fun move(dt:Float) {
-        var f=-stick.y; var s=stick.x
-        if(Gdx.input.isKeyPressed(Input.Keys.W)||Gdx.input.isKeyPressed(Input.Keys.UP))f+=1f
-        if(Gdx.input.isKeyPressed(Input.Keys.S)||Gdx.input.isKeyPressed(Input.Keys.DOWN))f-=1f
-        if(Gdx.input.isKeyPressed(Input.Keys.D)||Gdx.input.isKeyPressed(Input.Keys.RIGHT))s+=1f
-        if(Gdx.input.isKeyPressed(Input.Keys.A)||Gdx.input.isKeyPressed(Input.Keys.LEFT))s-=1f
-        val v=Vector2(s,f); if(v.len2()>1f)v.nor()
-        if(v.len2()>.01f)walkClock+=dt*(if(running)13f else 8f) else walkClock*=.88f
-        val a=Math.toRadians(yaw.toDouble()).toFloat()
-        val speed=if(running)5.5f else 3.25f
-        val dx=(cos(a)*v.x-sin(a)*v.y)*speed*dt
-        val dz=(-sin(a)*v.x-cos(a)*v.y)*speed*dt
-        val nx=player.x+dx; val nz=player.z+dz
-        if(!terrain.blocked(nx,player.z,.42f))player.x=nx
-        if(!terrain.blocked(player.x,nz,.42f))player.z=nz
-        if(jumpRequested&&grounded){verticalSpeed=5.1f;grounded=false}
-        jumpRequested=false
-        if(!grounded){
-            verticalSpeed-=13f*dt;player.y+=verticalSpeed*dt
-            if(player.y<=0f){player.y=0f;verticalSpeed=0f;grounded=true}
+    private fun move(dt: Float) {
+        var forward = -stick.y
+        var strafe = stick.x
+        if (Gdx.input.isKeyPressed(Input.Keys.W) || Gdx.input.isKeyPressed(Input.Keys.UP)) forward += 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.S) || Gdx.input.isKeyPressed(Input.Keys.DOWN)) forward -= 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.D) || Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafe += 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.A) || Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafe -= 1f
+
+        val inputVector = Vector2(strafe, forward)
+        if (inputVector.len2() > 1f) inputVector.nor()
+        val moving = inputVector.len2() > .012f
+        val cameraAngle = Math.toRadians(yaw.toDouble()).toFloat()
+        val desiredX = (cos(cameraAngle) * inputVector.x - sin(cameraAngle) * inputVector.y)
+        val desiredZ = (-sin(cameraAngle) * inputVector.x - cos(cameraAngle) * inputVector.y)
+        val speed = if (running) 5.2f else 3.0f
+        val response = if (moving) 13f else 17f
+        moveVelocity.x += (desiredX * speed - moveVelocity.x) * (1f - kotlin.math.exp(-response * dt))
+        moveVelocity.y += (desiredZ * speed - moveVelocity.y) * (1f - kotlin.math.exp(-response * dt))
+        if (!moving && moveVelocity.len2() < .0025f) moveVelocity.setZero()
+
+        if (moving) {
+            walkClock += dt * (if (running) 13f else 8f)
+            facingYaw = Math.toDegrees(kotlin.math.atan2(desiredX.toDouble(), desiredZ.toDouble())).toFloat()
+        } else {
+            walkClock *= kotlin.math.exp(-8f * dt)
         }
-        terrain.update(player);syncPlayer()
+
+        // Load nearby collision chunks before testing the proposed movement.
+        terrain.update(player)
+        val nextX = player.x + moveVelocity.x * dt
+        val nextZ = player.z + moveVelocity.y * dt
+        if (!terrain.blocked(nextX, player.z, .43f)) player.x = nextX else moveVelocity.x = 0f
+        if (!terrain.blocked(player.x, nextZ, .43f)) player.z = nextZ else moveVelocity.y = 0f
+
+        if (jumpRequested && grounded) {
+            verticalSpeed = 5.2f
+            grounded = false
+        }
+        jumpRequested = false
+        if (!grounded) {
+            verticalSpeed -= 14f * dt
+            player.y += verticalSpeed * dt
+            if (player.y <= 0f) {
+                player.y = 0f
+                verticalSpeed = 0f
+                grounded = true
+            }
+        }
+        terrain.update(player)
+        syncPlayer()
     }
 
     private fun interact() {
@@ -653,10 +722,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
         shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
         shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
-        shapes.color=Color(.025f,.045f,.075f,.7f);shapes.circle(w*.14f,h*.18f,stickRadius+12f)
-        shapes.color=Color(.38f,.66f,.76f,.82f);shapes.circle(w*.14f+stick.x*stickRadius,h*.18f+stick.y*stickRadius,26f)
-        action(w*.87f,h*.18f);action(w*.87f,h*.39f);action(w*.87f,h*.60f)
-        action(w*.87f,h*.81f);action(w*.72f,h*.81f);action(w*.57f,h*.81f)
+        stickRadius = (minOf(w, h) * .105f).coerceIn(58f, 96f)
+        val stickX = w * .145f
+        val stickY = h * .19f
+        shapes.color = Color(.025f,.045f,.075f,.48f); shapes.circle(stickX, stickY, stickRadius + 15f)
+        shapes.color = Color(.16f,.31f,.39f,.72f); shapes.circle(stickX, stickY, stickRadius)
+        shapes.color = Color(.42f,.78f,.88f,.95f)
+        shapes.circle(stickX + stick.x * stickRadius, stickY + stick.y * stickRadius, stickRadius * .38f)
+        val cr = controlRadius()
+        action(w*.91f,h*.17f,cr,"JUMP")
+        action(w*.77f,h*.17f,cr,"RUN")
+        action(w*.63f,h*.17f,cr,"TALK")
+        action(w*.91f,h*.37f,cr,"WARD")
+        action(w*.77f,h*.37f,cr,"PULSE")
+        action(w*.63f,h*.37f,cr,"POTION")
         if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
         if(pulseTime>0f){shapes.color=Color(.25f,.85f,1f,.35f);shapes.circle(w*.5f,h*.5f,(1f-pulseTime)*180f+20f)}
         if(inventoryVisible){
@@ -686,10 +765,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT",24f,h-20f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.draw(hud,"CRYSTALS "+collected.size+"/6",24f,h-68f)
-        font.draw(hud,"JUMP",w*.84f,h*.18f+5f);font.draw(hud,"RUN",w*.85f,h*.39f+5f)
-        font.draw(hud,"TALK",w*.84f,h*.60f+5f);font.draw(hud,"WARD",w*.84f,h*.81f+5f)
-        font.draw(hud,"PULSE",w*.69f,h*.81f+5f);font.draw(hud,"POTION",w*.54f,h*.81f+5f)
-        font.draw(hud,"QUEST",w*.93f,h*.94f);font.draw(hud,"BAG",w*.82f,h*.94f);font.draw(hud,"MAP",w*.70f,h*.94f)
+        font.data.setScale(.72f)
+        font.draw(hud,"QUEST",w*.91f,h*.94f);font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
         if(questVisible){
             font.color=Color(.95f,.88f,.68f,1f)
             font.draw(hud,"QUEST • "+if(quest==2)"SHRINE RESTORED" else if(quest==1)"Find six Aether Crystals" else "Speak to the village guide",24f,h-96f)
@@ -731,6 +808,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         Gdx.gl.glDisable(GL20.GL_BLEND)
     }
     private fun action(x:Float,y:Float){shapes.color=Color(.12f,.25f,.34f,.86f);shapes.circle(x,y,46f)}
+    private fun action(x: Float, y: Float, radius: Float, label: String) {
+        shapes.color = Color(.035f,.09f,.14f,.78f)
+        shapes.circle(x, y, radius + 5f)
+        shapes.color = when (label) {
+            "JUMP" -> Color(.18f,.48f,.62f,.94f)
+            "RUN" -> Color(.22f,.38f,.55f,.94f)
+            "TALK" -> Color(.32f,.43f,.34f,.94f)
+            "WARD" -> Color(.16f,.39f,.66f,.94f)
+            "PULSE" -> Color(.24f,.31f,.66f,.94f)
+            else -> Color(.52f,.31f,.22f,.94f)
+        }
+        shapes.circle(x, y, radius)
+    }
+
     override fun resize(width:Int,height:Int)=updateCamera(width,height)
     override fun pause(){saveGame()}
     override fun resume(){Gdx.input.inputProcessor=input}
