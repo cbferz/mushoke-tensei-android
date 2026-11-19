@@ -68,5 +68,19 @@ Validation:
 
 Do not treat a suggestion in this file as permission to overwrite another agent's work. Re-check the current code first.
 
+
+[2026-11-20 | ChatGPT | environment / CI handoff]
+Observation:
+- An earlier CI run failed at WorldScreen.kt because EnvironmentCycle.update(delta, worldClock) was called without worldClock.
+- The current branch head already contains the corrected call: environmentCycle.update(dt, dayClock). Do not revert it.
+- The current HEAD build-debug job passed APK packaging and asset/native-library verification; the emulator smoke test was still running when checked.
+- Weather index 2 applies overcast lighting and sky tint, but the UI label was "BREEZE", which described a different weather condition.
+Action taken:
+- Renamed the third weather label to "OVERCAST" so the HUD matches the implemented lighting.
+Files / symbols:
+- app/src/main/java/com/cbferz/mushokutensei/EnvironmentCycle.kt — weatherNames.
+Validation:
+- Change committed separately. Confirm the CI run for the new commit before treating it as build-verified.
+
 ================================
 END OF SHARED NOTES
