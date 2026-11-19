@@ -30,6 +30,9 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Fetch CC0 world assets
+        run: bash scripts/fetch_world_assets.sh
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
@@ -49,9 +52,18 @@ jobs:
           check_abi armeabi-v7a "ELF 32-bit LSB shared object, ARM"
           check_abi x86         "ELF 32-bit LSB shared object, Intel i386"
           check_abi x86_64      "x86-64"
-          for f in textures/grass.png audio/forest.wav; do
+          for f in textures/grass.png audio/forest.wav \
+            world/nature/ultimate-stylized/glTF/BirchTree_1.gltf \
+            world/nature/mega-kit/glTF/CommonTree_1.gltf \
+            world/ASSET_CREDITS.txt; do
             grep -q "assets/$f" apk-contents.txt || { echo "::error::missing assets/$f"; fail=1; }
           done
+          asset_bytes=$(du -sb app/src/main/assets/world | awk '{print $1}')
+          echo "Bundled world asset library: $asset_bytes bytes"
+          if [ "$asset_bytes" -lt 350000000 ]; then
+            echo "::error::world asset library is below 350 MB"
+            fail=1
+          fi
           grep -q "com/badlogic/gdx/utils/lsans-15.fnt" apk-contents.txt || { echo "::error::missing default font"; fail=1; }
           exit $fail
 
@@ -146,6 +158,9 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+
+      - name: Fetch CC0 world assets
+        run: bash scripts/fetch_world_assets.sh
 
       - name: Build signed release APK
         env:
