@@ -59,6 +59,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val player = Vector3(saved.playerX, 0f, saved.playerZ)
     private val playerModels = mutableListOf<Model>()
     private val playerParts = mutableListOf<ModelInstance>()
+    private var playerCharacterAsset: SceneAsset? = null
+    private var playerCharacterScene: Scene? = null
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
@@ -327,24 +329,48 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         builder.createSphere(s,s,s,14,14,Material(ColorAttribute.createDiffuse(c)),usage)
 
     private fun buildPlayer() {
-        val body=makeBox(.72f,1.12f,.42f,Color(.16f,.24f,.52f,1f))
-        val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
-        val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
-        val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-        val otherArm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-        val leg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
-        val otherLeg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
-        val boots=makeBox(.3f,.2f,.38f,Color(.18f,.12f,.1f,1f))
-        val hair=makeSphere(.44f,Color(.22f,.14f,.1f,1f))
-        val belt=makeBox(.76f,.12f,.46f,Color(.55f,.36f,.16f,1f))
-        val pack=makeBox(.38f,.5f,.24f,Color(.45f,.25f,.14f,1f))
-        playerModels.addAll(listOf(body,head,cape,arm,otherArm,leg,otherLeg,boots,hair,belt,pack))
-        playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
-        playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
-        playerParts.add(ModelInstance(otherArm)); playerParts.add(ModelInstance(leg))
-        playerParts.add(ModelInstance(otherLeg)); playerParts.add(ModelInstance(boots))
-        playerParts.add(ModelInstance(hair)); playerParts.add(ModelInstance(belt))
-        playerParts.add(ModelInstance(pack))
+        // Prefer the separately licensed Rudeus GLB as the player avatar.
+        val rudeusFile = Gdx.files.internal("characters/rudeus.glb")
+        if (rudeusFile.exists()) {
+            try {
+                val asset = GLBLoader().load(rudeusFile)
+                val scene = Scene(asset.scene)
+                val bounds = BoundingBox()
+                scene.modelInstance.calculateBoundingBox(bounds)
+                val modelHeight = bounds.getHeight()
+                val scale = if (modelHeight > .001f) 1.8f / modelHeight else 1f
+                scene.modelInstance.transform.setToScaling(scale, scale, scale)
+                scene.modelInstance.transform.setTranslation(player)
+                playerCharacterAsset = asset
+                playerCharacterScene = scene
+                Gdx.app.log("AetherValley", "Loaded Rudeus player model")
+            } catch (error: Exception) {
+                playerCharacterAsset?.dispose()
+                playerCharacterAsset = null
+                playerCharacterScene = null
+                Gdx.app.error("AetherValley", "Could not load Rudeus player model", error)
+            }
+        }
+        if (playerCharacterScene == null) {
+            val body=makeBox(.72f,1.12f,.42f,Color(.16f,.24f,.52f,1f))
+            val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
+            val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
+            val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
+            val otherArm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
+            val leg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
+            val otherLeg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
+            val boots=makeBox(.3f,.2f,.38f,Color(.18f,.12f,.1f,1f))
+            val hair=makeSphere(.44f,Color(.22f,.14f,.1f,1f))
+            val belt=makeBox(.76f,.12f,.46f,Color(.55f,.36f,.16f,1f))
+            val pack=makeBox(.38f,.5f,.24f,Color(.45f,.25f,.14f,1f))
+            playerModels.addAll(listOf(body,head,cape,arm,otherArm,leg,otherLeg,boots,hair,belt,pack))
+            playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
+            playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
+            playerParts.add(ModelInstance(otherArm)); playerParts.add(ModelInstance(leg))
+            playerParts.add(ModelInstance(otherLeg)); playerParts.add(ModelInstance(boots))
+            playerParts.add(ModelInstance(hair)); playerParts.add(ModelInstance(belt))
+            playerParts.add(ModelInstance(pack))
+        }
         syncPlayer()
     }
 
@@ -431,6 +457,11 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     private fun syncPlayer() {
+        playerCharacterScene?.let { scene ->
+            scene.modelInstance.transform.setToTranslation(player)
+            scene.modelInstance.transform.rotate(Vector3.Y, facingYaw)
+            return
+        }
         if(playerParts.size<11)return
         val stride=sin(walkClock)*.22f
         playerParts[0].transform.setToTranslation(player.x,.76f+player.y,player.z)
@@ -662,6 +693,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         props.forEach{models.render(it,env)}
         natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
         playerParts.forEach{models.render(it,env)}
+        playerCharacterScene?.let { scene ->
+            scene.animationController?.update(dt)
+            models.render(scene, env)
+        }
         npcSystem.render(models, env)
         combat.render(models, env)
         models.end()
@@ -788,6 +823,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(disposed)return
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose()
+        playerCharacterAsset?.dispose(); playerCharacterAsset = null; playerCharacterScene = null
         npcSystem.dispose()
         natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
