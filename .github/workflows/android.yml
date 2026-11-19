@@ -38,6 +38,29 @@ jobs:
           unzip -l app/build/outputs/apk/debug/app-debug.apk | tee apk-contents.txt
           grep -q "lib/arm64-v8a/libgdx.so" apk-contents.txt
 
+      - name: Inspect APK (diagnostics)
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          rm -rf apkx && mkdir apkx && (cd apkx && unzip -q -o ../$APK)
+          echo "=== lib/ tree"; ls -lR apkx/lib
+          for so in $(find apkx/lib -name '*.so' | sort); do
+            echo; echo "--- $so"
+            file "$so"
+            readelf -h "$so" | grep -E "Class:|Machine:"
+            echo "LOAD segments (last column = p_align):"; readelf -lW "$so" | grep -E "^\s+LOAD"
+            readelf -d "$so" | grep -E "NEEDED|SONAME" || true
+          done
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          echo; echo "=== zipalign -c -P 16 (16 KB zip alignment of .so)"
+          $BT/zipalign -c -P 16 -v 4 $APK | grep -E "\.so|Verification" || true
+          echo; echo "=== aapt2 badging"; $BT/aapt2 dump badging $APK | head -25
+          echo; echo "=== gdx-gltf / gdx classes present in dex"
+          for d in apkx/classes*.dex; do
+            echo "$d gltf=$(strings $d | grep -c 'net/mgsx/gltf') gdx_android=$(strings $d | grep -c 'com/badlogic/gdx/backends/android')"
+          done
+          echo; echo "=== gdx natives jars used (gradle)"
+          gradle --no-daemon -q :app:dependencies --configuration gdxNatives | head -20 || true
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
