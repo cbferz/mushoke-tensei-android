@@ -15,7 +15,7 @@ class EnvironmentCycle(private val environment: Environment) {
     private var daylight = 0.5f
     private var weatherElapsed = 0f
     private var weatherIndex = 0
-    private val weatherNames = arrayOf("CLEAR", "MIST", "BREEZE")
+    private val weatherNames = arrayOf("CLEAR", "MIST", "OVERCAST")
 
     init {
         environment.add(sun)
