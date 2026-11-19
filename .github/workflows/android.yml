@@ -44,6 +44,8 @@ jobs:
       - name: Verify native libraries, ELF class and assets inside APK
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
+          apk_bytes=$(stat -c%s "$APK")
+          echo "Final APK size: $apk_bytes bytes"
           unzip -l $APK | tee apk-contents.txt
           rm -rf apkx && mkdir apkx && (cd apkx && unzip -q -o ../$APK)
           fail=0
