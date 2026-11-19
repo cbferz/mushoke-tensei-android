@@ -608,17 +608,19 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun castBolt() {
         val direction = Vector3(sin(Math.toRadians(yaw.toDouble())).toFloat(), 0f, -cos(Math.toRadians(yaw.toDouble())).toFloat())
+        combat.mana = mana
         combat.castBolt(player, direction)
+        mana = combat.mana
         notify(combat.lastMessage)
     }
 
     private fun castWard() {
         if(spellCooldown>0f||mana<20f){notify(if(mana<20f)"Not enough mana." else "Aether is recharging.");return}
-        mana-=20f;spellCooldown=2.4f;wardTime=1.5f;notify("Aether Ward activated • protective barrier")
+        mana-=20f;combat.mana=mana;spellCooldown=2.4f;wardTime=1.5f;notify("Aether Ward activated • protective barrier")
     }
     private fun castPulse() {
         if(spellCooldown>0f||mana<30f){notify(if(mana<30f)"Not enough mana." else "Aether is recharging.");return}
-        mana-=30f;spellCooldown=2.8f;pulseTime=.9f
+        mana-=30f;combat.mana=mana;spellCooldown=2.8f;pulseTime=.9f
         val p=Vector2(player.x,player.z);var count=0
         crystals.indices.filter{it !in collected}.forEach{i->
             if(p.dst2(crystals[i])<36f){collected.add(i);count++}
@@ -653,7 +655,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun render(delta:Float) {
         val dt=delta.coerceIn(0f,.05f)
         move(dt)
+        combat.mana = mana
         combat.update(dt, player)
+        mana = combat.mana
         val newDefeats = (combat.defeated - lastCombatDefeated).coerceAtLeast(0)
         if (newDefeats > 0) awardExperience(newDefeats * 25)
         lastCombatDefeated = combat.defeated
@@ -665,7 +669,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             else -> "forest"
         }
         audio.setArea(area)
-        mana=(mana+dt*2.2f).coerceAtMost(100f)
         spellCooldown=(spellCooldown-dt).coerceAtLeast(0f)
         wardTime=(wardTime-dt).coerceAtLeast(0f)
         pulseTime=(pulseTime-dt).coerceAtLeast(0f)
