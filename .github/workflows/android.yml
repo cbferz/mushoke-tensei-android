@@ -33,10 +33,27 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Verify libGDX native libraries are inside APK
+      - name: Verify native libraries, ELF class and assets inside APK
         run: |
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | tee apk-contents.txt
-          grep -q "lib/arm64-v8a/libgdx.so" apk-contents.txt
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -l $APK | tee apk-contents.txt
+          rm -rf apkx && mkdir apkx && (cd apkx && unzip -q -o ../$APK)
+          fail=0
+          check_abi() { # abi, expected `file` substring
+            so="apkx/lib/$1/libgdx.so"
+            if [ ! -f "$so" ]; then echo "::error::missing $so"; fail=1; return; fi
+            desc=$(file -b "$so"); echo "$1 -> $desc"
+            case "$desc" in *"$2"*) ;; *) echo "::error::$so is not '$2'"; fail=1;; esac
+          }
+          check_abi arm64-v8a   "ARM aarch64"
+          check_abi armeabi-v7a "ELF 32-bit LSB shared object, ARM"
+          check_abi x86         "ELF 32-bit LSB shared object, Intel 80386"
+          check_abi x86_64      "x86-64"
+          for f in textures/grass.png audio/forest.wav; do
+            grep -q "assets/$f" apk-contents.txt || { echo "::error::missing assets/$f"; fail=1; }
+          done
+          grep -q "com/badlogic/gdx/utils/lsans-15.fnt" apk-contents.txt || { echo "::error::missing default font"; fail=1; }
+          exit $fail
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -51,6 +68,9 @@ jobs:
     needs: build-debug
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Informational only: hosted runners often have no KVM, the emulator then never boots
+    # (see run logs) and says nothing about the app. Do not treat red here as an app crash.
+    continue-on-error: true
     steps:
       - name: Download debug APK
         uses: actions/download-artifact@v4

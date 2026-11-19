@@ -179,17 +179,26 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     override fun show() {
+        CrashLog.stage("WorldScreen.show: begin")
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         env.set(ColorAttribute(ColorAttribute.AmbientLight,Color(.5f,.56f,.64f,1f)))
         env.add(sun.set(1f,.92f,.78f,-.5f,-.8f,-.25f))
+        CrashLog.stage("WorldScreen: loading textures")
         terrain.loadTextures()
+        CrashLog.stage("WorldScreen: textures loaded")
         audio.startAmbient()
+        CrashLog.stage("WorldScreen: audio started")
         buildPlayer()
+        CrashLog.stage("WorldScreen: player built")
         buildVillage()
+        CrashLog.stage("WorldScreen: village built")
         loadLicensedCharacterAssets()
+        CrashLog.stage("WorldScreen: character assets done")
         terrain.update(player)
+        CrashLog.stage("WorldScreen: terrain chunks built")
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
+        CrashLog.stage("WorldScreen.show: end")
     }
 
     /** Loads only locally bundled, authorized GLB character assets. Missing files are harmless. */

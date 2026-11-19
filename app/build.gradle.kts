@@ -35,16 +35,13 @@ val extractGdxNatives by tasks.registering {
     doLast {
         val output = generatedJniLibs.get().asFile
         output.deleteRecursively()
-        val abiByClassifier = mapOf(
-            "natives-armeabi-v7a" to "armeabi-v7a",
-            "natives-arm64-v8a" to "arm64-v8a",
-            "natives-x86" to "x86",
-            "natives-x86_64" to "x86_64"
-        )
+        // Exact match on the classifier suffix. A plain contains("natives-x86") also matches
+        // "natives-x86_64", which put the 64-bit library into lib/x86/ and left x86_64 empty.
+        val classifierPattern = Regex("""-natives-(armeabi-v7a|arm64-v8a|x86_64|x86)\.jar$""")
         val archives = gdxNatives.files
         check(archives.isNotEmpty()) { "No libGDX native classifier archives resolved." }
         archives.forEach { archive ->
-            val abi = abiByClassifier.entries.firstOrNull { archive.name.contains(it.key) }?.value
+            val abi = classifierPattern.find(archive.name)?.groupValues?.get(1)
                 ?: error("Unknown libGDX native archive: ${archive.name}")
             val nativeEntries = zipTree(archive).matching { include("**/*.so") }.files
             check(nativeEntries.isNotEmpty()) { "No .so files found in ${archive.name}" }
@@ -55,9 +52,12 @@ val extractGdxNatives by tasks.registering {
             }
         }
         val packaged = output.walkTopDown().filter { it.isFile && it.extension == "so" }.toList()
-        check(packaged.any { it.parentFile.name == "arm64-v8a" }) {
-            "arm64-v8a libGDX native library was not extracted."
+        listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").forEach { abi ->
+            check(packaged.any { it.parentFile.name == abi }) {
+                "$abi libGDX native library was not extracted."
+            }
         }
+        check(packaged.size == 4) { "Expected 4 libgdx.so (one per ABI), got ${packaged.size}." }
         logger.lifecycle("Extracted ${packaged.size} libGDX native libraries into jniLibs.")
     }
 }
