@@ -222,3 +222,11 @@ dependencies {
     gdxNatives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86")
     gdxNatives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-x86_64")
 }
+
+// Show the real assertion message in CI logs instead of just "AssertionError at line N".
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
