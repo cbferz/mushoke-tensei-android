@@ -22,17 +22,19 @@ git -C "$TMP/quaternius" sparse-checkout set \
 
 cp -a "$TMP/quaternius/quaternius/stylized-nature-pack/glTF" \
   "$OUT/nature/ultimate-stylized/"
+cp -a "$TMP/quaternius/quaternius/stylized-nature-pack/glTF" \
+  "$OUT/nature/ultimate-stylized/glTF_Mobile"
 cp -a "$TMP/quaternius/quaternius/stylized-nature-pack/Textures" \
   "$OUT/nature/ultimate-stylized/Textures_HD"
 cp -a "$TMP/quaternius/quaternius/stylized-nature-megakit/glTF" \
   "$OUT/nature/mega-kit/"
-cp -a "$TMP/quaternius/quaternius/stylized-nature-megakit/Textures" \
-  "$OUT/nature/mega-kit/Textures_HD"
+cp -a "$TMP/quaternius/quaternius/stylized-nature-megakit/glTF" \
+  "$OUT/nature/mega-kit/glTF_Mobile"
 
 git clone --quiet --depth 1 --filter=blob:none --sparse \
   https://github.com/shorepine/kenney.git "$TMP/kenney"
 git -C "$TMP/kenney" checkout --quiet 3694c6879e487c108f55677be7dd2ca75b07cc3b
-git -C "$TMP/kenney" sparse-checkout set 3d/nature LICENSE.txt
+git -C "$TMP/kenney" sparse-checkout set 3d/nature
 mkdir -p "$OUT/kenney/nature"
 find "$TMP/kenney/3d/nature" -maxdepth 1 -type f -name '*.glb' -exec cp -t "$OUT/kenney/nature" {} +
 
@@ -59,9 +61,9 @@ in the game. The original source pages are listed for provenance.
    License: Creative Commons CC0
    https://kenney.nl/assets/nature-kit
 
-The Quaternius HD texture folders are included as optional high-detail source maps.
-The default mobile scene loads the standard glTF texture set to keep GPU memory use
-reasonable. The HD maps are not loaded automatically.
+The original Quaternius glTF files and high-resolution maps are retained as the
+high-detail source library. Separate glTF_Mobile copies have their textures resized
+to a maximum 2048 px and are the versions loaded by the game to limit GPU memory.
 
 The game uses only a curated selection of the models at runtime. The remaining
 models are bundled as the offline world asset library for future areas and updates.
@@ -79,8 +81,8 @@ root = Path(sys.argv[1])
 
 # Keep the default runtime texture set phone-friendly. Original high-resolution
 # maps remain in Textures_HD for a later optional quality setting.
-for pack in (root / "nature" / "ultimate-stylized" / "glTF",
-             root / "nature" / "mega-kit" / "glTF"):
+for pack in (root / "nature" / "ultimate-stylized" / "glTF_Mobile",
+             root / "nature" / "mega-kit" / "glTF_Mobile"):
     for image_path in pack.iterdir():
         if image_path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
             continue
@@ -96,6 +98,6 @@ files = [p for p in root.rglob("*") if p.is_file()]
 total = sum(p.stat().st_size for p in files)
 models = sum(1 for p in files if p.suffix.lower() in {".gltf", ".glb"})
 print(f"[assets] {len(files)} files, {models} model files, {total:,} bytes ({total/1048576:.1f} MiB)")
-if total < 350 * 1024 * 1024:
+if total < 350_000_000:
     raise SystemExit(f"World asset library is below the 350 MiB target: {total} bytes")
 PY
