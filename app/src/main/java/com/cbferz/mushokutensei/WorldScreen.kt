@@ -283,6 +283,34 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 "world/nature/mega-kit/glTF_Mobile/Rock_Medium_1.gltf", 1.4f,
                 listOf(Vector3(-25f,0f,-15f), Vector3(-30f,0f,6f), Vector3(25f,0f,-25f),
                     Vector3(32f,0f,18f), Vector3(7f,0f,33f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/cliff_large_rock.glb", 4.2f,
+                listOf(Vector3(-36f,0f,-4f), Vector3(36f,0f,4f), Vector3(0f,0f,38f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/bridge_wood.glb", 1.1f,
+                listOf(Vector3(0f,0f,-20f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/campfire_stones.glb", .8f,
+                listOf(Vector3(2.8f,0f,5.2f), Vector3(-18f,0f,20f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/flower_purpleA.glb", .65f,
+                listOf(Vector3(-15f,0f,-8f), Vector3(-13f,0f,13f), Vector3(14f,0f,-11f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/flower_redA.glb", .65f,
+                listOf(Vector3(19f,0f,12f), Vector3(-24f,0f,17f), Vector3(26f,0f,-13f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/crop_pumpkin.glb", .9f,
+                listOf(Vector3(8f,0f,12f), Vector3(9.5f,0f,12f), Vector3(11f,0f,12f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/fence_simple.glb", 1.4f,
+                listOf(Vector3(-10f,0f,5.5f), Vector3(-8.5f,0f,5.5f), Vector3(-7f,0f,5.5f))
             )
         )
 
@@ -291,7 +319,11 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             if (!file.exists()) return@forEach
             var loadedAsset: SceneAsset? = null
             try {
-                val asset = GLTFLoader().load(file)
+                val asset = if (spec.path.endsWith(".glb", ignoreCase = true)) {
+                    GLBLoader().load(file)
+                } else {
+                    GLTFLoader().load(file)
+                }
                 loadedAsset = asset
                 val bounds = BoundingBox()
                 asset.scene.modelInstance.calculateBoundingBox(bounds)
