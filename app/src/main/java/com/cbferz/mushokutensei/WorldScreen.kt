@@ -674,7 +674,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (noticeTime <= 0f) dialogueVisible = false
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         if(autosave>18f){autosave=0f;saveGame()}
-        val weather = environmentCycle.update(dt)
+        environmentCycle.update(dt)
         val sky = environmentCycle.skyColor()
         Gdx.gl.glClearColor(sky.r, sky.g, sky.b, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
@@ -746,7 +746,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.end()
         hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
         font.color=Color.WHITE;font.data.setScale(1f)
-        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT"+"   •   "+weather,24f,h-20f)
+        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+(if(daylight>.5f)"DAY" else "NIGHT")+"   •   "+weather,24f,h-20f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
         font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
