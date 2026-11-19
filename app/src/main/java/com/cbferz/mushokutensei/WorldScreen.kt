@@ -100,6 +100,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var jumpRequested = false
     private var grounded = true
     private var verticalSpeed = 0f
+    private var jumpBuffer = 0f
+    private var coyoteTime = 0f
     private var walkClock = 0f
     private var wardTime = 0f
     private var pulseTime = 0f
@@ -520,7 +522,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val desiredX = (cos(cameraAngle) * inputVector.x - sin(cameraAngle) * inputVector.y)
         val desiredZ = (-sin(cameraAngle) * inputVector.x - cos(cameraAngle) * inputVector.y)
         val speed = if (running) 5.2f else 3.0f
-        val response = if (moving) 13f else 17f
+        val airControl = if (grounded) 1f else .58f
+        val response = (if (moving) 13f else 17f) * airControl
         moveVelocity.x += (desiredX * speed - moveVelocity.x) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
         moveVelocity.y += (desiredZ * speed - moveVelocity.y) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
         if (!moving && moveVelocity.len2() < .0025f) moveVelocity.setZero()
@@ -534,18 +537,22 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
         // Load nearby collision chunks before testing the proposed movement.
         terrain.update(player)
+        jumpBuffer = if (jumpRequested) .16f else (jumpBuffer - dt).coerceAtLeast(0f)
+        coyoteTime = if (grounded) .12f else (coyoteTime - dt).coerceAtLeast(0f)
         val nextX = player.x + moveVelocity.x * dt
         val nextZ = player.z + moveVelocity.y * dt
         if (!terrain.blocked(nextX, player.z, .43f)) player.x = nextX else moveVelocity.x = 0f
         if (!terrain.blocked(player.x, nextZ, .43f)) player.z = nextZ else moveVelocity.y = 0f
 
-        if (jumpRequested && grounded) {
-            verticalSpeed = 5.2f
+        if (jumpBuffer > 0f && coyoteTime > 0f) {
+            verticalSpeed = 5.35f
             grounded = false
+            jumpBuffer = 0f
+            coyoteTime = 0f
         }
         jumpRequested = false
         if (!grounded) {
-            verticalSpeed -= 14f * dt
+            verticalSpeed = (verticalSpeed - 14f * dt).coerceAtLeast(-22f)
             player.y += verticalSpeed * dt
             if (player.y <= 0f) {
                 player.y = 0f
