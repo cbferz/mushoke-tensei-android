@@ -545,9 +545,12 @@ class PhysicsWorld(var field: HeightField = FlatGround) {
         if (rel < 0f) {
             val total = 1f / mc + 1f / ms
             val j = -(1f + CHARACTER_RESTITUTION) * rel / total
-            b.vx += nx * j / ms
-            b.vy += ny * j / ms
-            b.vz += nz * j / ms
+            // Input sets the character's speed directly, so without a cap a person would accelerate
+            // a boulder to walking speed. Limit the push to what a limited force can achieve.
+            val dv = min(j / ms, CHARACTER_PUSH_FORCE / ms * FIXED_DT)
+            b.vx += nx * dv
+            b.vy += ny * dv
+            b.vz += nz * dv
         }
         b.wake()
     }
@@ -597,5 +600,8 @@ class PhysicsWorld(var field: HeightField = FlatGround) {
         const val SPHERE_RESTITUTION = 0.35f
         const val CHARACTER_MASS = 60f
         const val CHARACTER_RESTITUTION = 0.15f
+
+        /** Newtons the character can apply when pushing a sphere (60 kg walker, 300 N). */
+        const val CHARACTER_PUSH_FORCE = 300f
     }
 }

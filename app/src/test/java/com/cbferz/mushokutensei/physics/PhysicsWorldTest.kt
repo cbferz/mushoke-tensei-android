@@ -18,6 +18,9 @@ private fun PhysicsWorld.run(seconds: Float, each: (Int) -> Unit = {}) {
     }
 }
 
+/** The player stands at the origin by default; tests about loose spheres must not drop them onto the player. */
+private fun PhysicsWorld.parkPlayer() = player.teleport(-30f, 0f, -30f)
+
 private class SlopeX(private val k: Float) : HeightField {
     override fun heightAt(x: Float, z: Float): Float = k * x
 }
@@ -149,6 +152,7 @@ class PhysicsWorldTest {
     @Test
     fun sphereSettlesOnGroundAndSleeps() {
         val world = PhysicsWorld()
+        world.parkPlayer()
         val ball = world.addSphere(SphereBody(0f, 5f, 0f, 0.5f))
         world.run(5f)
         assertEquals(0.5f, ball.y, 0.02f)
@@ -158,6 +162,7 @@ class PhysicsWorldTest {
     @Test
     fun sphereBouncesWithDecayingHeight() {
         val world = PhysicsWorld()
+        world.parkPlayer()
         val ball = world.addSphere(SphereBody(0f, 4f, 0f, 0.5f))
         var impacts = 0
         var previousVy = ball.vy
@@ -178,6 +183,7 @@ class PhysicsWorldTest {
     @Test
     fun sphereRollsDownhillAndRotates() {
         val world = PhysicsWorld(SlopeX(-0.4f))
+        world.parkPlayer()
         val ball = world.addSphere(SphereBody(0f, 0.6f, 0f, 0.5f))
         world.run(3f)
         assertTrue("x=${ball.x}", ball.x > 2f)
@@ -189,6 +195,7 @@ class PhysicsWorldTest {
     @Test
     fun sphereStopsAtCylinderWall() {
         val world = PhysicsWorld()
+        world.parkPlayer()
         world.addCylinder(1, 4f, 0f, 1f, 0f, 3f)
         val ball = world.addSphere(SphereBody(0f, 0.5f, 0f, 0.5f))
         ball.vx = 6f
@@ -200,6 +207,7 @@ class PhysicsWorldTest {
     @Test
     fun sphereFloatsInWater() {
         val world = PhysicsWorld(Pond(ground = -2f, water = 1f))
+        world.parkPlayer()
         val ball = world.addSphere(SphereBody(0f, -1f, 0f, 0.5f, 1f))
         world.run(5f)
         assertTrue("y=${ball.y}", ball.y > 0.4f && ball.y < 1.2f)
@@ -208,6 +216,7 @@ class PhysicsWorldTest {
     @Test
     fun spheresCollideAndConserveRoughMomentum() {
         val world = PhysicsWorld()
+        world.parkPlayer()
         val a = world.addSphere(SphereBody(0f, 0.5f, 0f, 0.5f, 4f))
         val b = world.addSphere(SphereBody(3f, 0.5f, 0f, 0.5f, 4f))
         a.vx = 5f
@@ -219,6 +228,7 @@ class PhysicsWorldTest {
     @Test
     fun radialImpulseWakesAndPushesSpheres() {
         val world = PhysicsWorld()
+        world.parkPlayer()
         val ball = world.addSphere(SphereBody(1f, 0.5f, 0f, 0.5f))
         world.run(1.5f)
         assertTrue("should be asleep first", ball.sleeping)
