@@ -51,7 +51,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val audio = AudioManager()
     private val combat = CombatSystem()
     private val npcSystem by lazy {
-        NPCSystem(builder, { x, z, radius -> terrain.blocked(x, z, radius) }) { damage ->
+        NPCSystem(builder, { x, z, radius -> terrain.blocked(x, z, radius) || physics.isBlocked(x, z, radius) }) { damage ->
             health = (health - damage).coerceAtLeast(0f)
             if (health <= 0f) notify("You were defeated. Return to the village to recover.")
         }
@@ -119,6 +119,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var dialogueVisible = false
     private val dialogueSteps = mutableMapOf<String, Int>()
     private var inventoryVisible = false
+    private var shopVisible = false
+    private var gold = saved.gold.coerceIn(0, 999999)
     private var mapVisible = false
     private var disposed = false
     private val activePointers = mutableSetOf<Int>()
@@ -130,6 +132,15 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             val w = Gdx.graphics.width.toFloat()
             val h = Gdx.graphics.height.toFloat()
             activePointers.add(pointer)
+
+            if (shopVisible) {
+                when {
+                    x > w * .68f && y > h * .65f -> shopVisible = false
+                    x > w * .31f && x < w * .69f && y > h * .39f && y < h * .49f -> buyShopPotion()
+                    x > w * .31f && x < w * .69f && y > h * .27f && y < h * .37f -> buyShopEther()
+                }
+                return true
+            }
 
             // Left lower quadrant is reserved for movement. Right upper area is camera-look.
             if (x < w * .46f && y < h * .62f && movePointer == -1) {
@@ -208,6 +219,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
                 Input.Keys.I -> inventoryVisible = !inventoryVisible
+                Input.Keys.ESCAPE -> if (shopVisible) shopVisible = false
             }
             return false
         }
@@ -685,6 +697,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private fun interact() {
         val npcDialogue = npcSystem.talkNearest(player)
         if (npcDialogue != null) {
+            if (npcDialogue.first.startsWith("Gisu")) {
+                shopVisible = true
+                dialogueVisible = false
+                notify("Gisu: Welcome! Spend your gold wisely.")
+                return
+            }
             dialogueSpeaker = npcDialogue.first
             dialogueText = npcDialogue.second
             dialogueVisible = true
@@ -730,6 +748,23 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }else notify("Nothing nearby. Explore the valley.")
     }
 
+    private fun buyShopPotion() {
+        if (gold < 20) { notify("Not enough gold. A potion costs 20."); return }
+        gold -= 20
+        potionCount = (potionCount + 1).coerceAtMost(99)
+        saveGame()
+        notify("Restoration potion purchased • -20 gold")
+    }
+
+    private fun buyShopEther() {
+        if (gold < 15) { notify("Not enough gold. An ether costs 15."); return }
+        if (mana >= 99f) { notify("Your mana is already full."); return }
+        gold -= 15
+        mana = (mana + 35f).coerceAtMost(100f)
+        saveGame()
+        notify("Ether purchased and used • +35 MP • -15 gold")
+    }
+
     private fun castBolt() {
         val direction = Vector3(sin(Math.toRadians(yaw.toDouble())).toFloat(), 0f, -cos(Math.toRadians(yaw.toDouble())).toFloat())
         combat.mana = mana
@@ -773,7 +808,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             health=health,potions=potionCount,experience=xp,level=level,dayClock=dayClock,
             herbsCollected=collectedFlowers.size,runesCollected=collectedRunes.size,
             
-            openedChests=openedChests.fold(0){mask,i->mask or (1 shl i)}
+            openedChests=openedChests.fold(0){mask,i->mask or (1 shl i)},
+            gold=gold
         ))
     }
     
@@ -885,6 +921,15 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 if(px>w*.78f&&px<w*.95f&&py>h*.60f&&py<h*.88f)shapes.circle(px,py,3f)
             }
         }
+        if (shopVisible) {
+            shapes.color = Color(.012f,.025f,.045f,.96f)
+            shapes.rect(w*.25f,h*.24f,w*.5f,h*.5f)
+            shapes.color = Color(.28f,.72f,.9f,1f)
+            shapes.rect(w*.25f,h*.74f,w*.5f,3f)
+            shapes.color = Color(.10f,.20f,.27f,.98f)
+            shapes.rect(w*.31f,h*.39f,w*.38f,h*.10f)
+            shapes.rect(w*.31f,h*.27f,w*.38f,h*.10f)
+        }
         if (dialogueVisible) {
             shapes.color = Color(.018f,.035f,.065f,.94f)
             shapes.rect(w*.22f,h*.055f,w*.56f,h*.16f)
@@ -919,6 +964,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.data.setScale(.9f);font.color=Color.WHITE
             font.draw(hud,"Aether Crystals: "+collected.size+"/6",w*.35f,h*.61f)
             font.draw(hud,"Restoration Potions: "+potionCount,w*.35f,h*.56f)
+            font.draw(hud,"Gold: "+gold,w*.35f,h*.535f)
             font.draw(hud,"Experience: "+xp+"   •   Level: "+level,w*.35f,h*.51f)
             font.draw(hud,"Mana: "+mana.toInt()+"/100",w*.35f,h*.46f)
             font.draw(hud,"Moonflowers: "+collectedFlowers.size+"/3",w*.35f,h*.42f)
@@ -930,6 +976,17 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.color=Color.WHITE;font.data.setScale(.72f)
             font.draw(hud,"VALLEY MAP",w*.79f,h*.89f)
             font.draw(hud,"You are the gold marker",w*.78f,h*.585f)
+        }
+        if (shopVisible) {
+            font.color = Color(.55f,.84f,1f,1f); font.data.setScale(1.05f)
+            font.draw(hud,"GISU'S TRAVELING SHOP",w*.34f,h*.69f)
+            font.color = Color(.96f,.84f,.56f,1f); font.data.setScale(.82f)
+            font.draw(hud,"Gold: "+gold,w*.42f,h*.63f)
+            font.color = Color.WHITE; font.data.setScale(.78f)
+            font.draw(hud,"Restoration Potion  •  20 G",w*.34f,h*.445f)
+            font.draw(hud,"Ether (+35 MP)  •  15 G",w*.34f,h*.325f)
+            font.color = Color(.7f,.78f,.86f,1f); font.data.setScale(.62f)
+            font.draw(hud,"Tap an item to purchase  •  Tap upper-right to close",w*.30f,h*.22f)
         }
         if (dialogueVisible) {
             font.color = Color(.55f,.84f,1f,1f); font.data.setScale(.82f)
