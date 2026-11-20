@@ -952,6 +952,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
         font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
+        npcSystem.nearestPrompt(player)?.let { nearby ->
+            font.color = Color(.98f,.84f,.55f,1f); font.data.setScale(.72f)
+            font.draw(hud,"TALK  ·  "+nearby,24f,h-134f)
+        }
         font.draw(hud,"AETHER "+collected.size+"/6",24f,h-68f)
         font.data.setScale(.72f)
         font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
