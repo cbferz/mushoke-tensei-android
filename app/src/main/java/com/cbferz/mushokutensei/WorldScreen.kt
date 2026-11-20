@@ -85,7 +85,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var xp = saved.experience
     private var lastCombatDefeated = 0
     private var level = saved.level
-    private var yaw = 35f
+    private var yaw = 0f
     private var pitch = 18f
     private var cameraDistance = 7f
     private val stick = Vector2()
@@ -329,7 +329,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         builder.createSphere(s,s,s,14,14,Material(ColorAttribute.createDiffuse(c)),usage)
 
     private fun buildPlayer() {
-        // Prefer the separately licensed Rudeus GLB as the player avatar.
+        // Load an externally supplied, licensed Rudeus GLB when one is bundled.
         val rudeusFile = Gdx.files.internal("characters/rudeus.glb")
         if (rudeusFile.exists()) {
             try {
@@ -344,7 +344,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 scene.modelInstance.transform.setTranslation(player)
                 playerCharacterAsset = asset
                 playerCharacterScene = scene
-                Gdx.app.log("AetherValley", "Loaded Rudeus player model")
+                Gdx.app.log("AetherValley", "Loaded bundled Rudeus GLB player model")
             } catch (error: Exception) {
                 playerCharacterAsset?.dispose()
                 playerCharacterAsset = null
@@ -352,26 +352,60 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 Gdx.app.error("AetherValley", "Could not load Rudeus player model", error)
             }
         }
+
+        // Detailed, original low-poly anime adventurer fallback. It is built from real
+        // 3D meshes (not billboard art or the old block mannequin) and faces local +Z.
         if (playerCharacterScene == null) {
-            val body=makeBox(.72f,1.12f,.42f,Color(.16f,.24f,.52f,1f))
-            val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
-            val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
-            val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-            val otherArm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-            val leg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
-            val otherLeg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
-            val boots=makeBox(.3f,.2f,.38f,Color(.18f,.12f,.1f,1f))
-            val hair=makeSphere(.44f,Color(.22f,.14f,.1f,1f))
-            val belt=makeBox(.76f,.12f,.46f,Color(.55f,.36f,.16f,1f))
-            val pack=makeBox(.38f,.5f,.24f,Color(.45f,.25f,.14f,1f))
-            playerModels.addAll(listOf(body,head,cape,arm,otherArm,leg,otherLeg,boots,hair,belt,pack))
-            playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
-            playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
-            playerParts.add(ModelInstance(otherArm)); playerParts.add(ModelInstance(leg))
-            playerParts.add(ModelInstance(otherLeg)); playerParts.add(ModelInstance(boots))
-            playerParts.add(ModelInstance(hair)); playerParts.add(ModelInstance(belt))
-            playerParts.add(ModelInstance(pack))
+            fun sphere(color: Color) {
+                val model = makeSphere(1f, color)
+                playerModels.add(model)
+                playerParts.add(ModelInstance(model))
+            }
+            fun box(color: Color) {
+                val model = makeBox(1f, 1f, 1f, color)
+                playerModels.add(model)
+                playerParts.add(ModelInstance(model))
+            }
+            val robe = Color(.12f, .22f, .43f, 1f)
+            val robeLight = Color(.20f, .34f, .58f, 1f)
+            val skin = Color(.91f, .72f, .59f, 1f)
+            val hair = Color(.48f, .29f, .16f, 1f)
+            val hairLight = Color(.62f, .39f, .22f, 1f)
+            val leather = Color(.30f, .19f, .12f, 1f)
+            val ivory = Color(.88f, .84f, .72f, 1f)
+            val eye = Color(.10f, .34f, .62f, 1f)
+
+            // 0..22: tunic, shirt, face, hair silhouette/fringe, eyes, cloak,
+            // articulated limbs, boots, belt and small adventurer details.
+            sphere(robe)       // 0 torso / long coat
+            sphere(ivory)      // 1 shirt front
+            sphere(skin)       // 2 head
+            sphere(hair)       // 3 hair cap
+            sphere(hair)       // 4 rear hair
+            sphere(hairLight)  // 5 center fringe
+            sphere(hairLight)  // 6 left fringe
+            sphere(hairLight)  // 7 right fringe
+            sphere(eye)        // 8 left eye
+            sphere(eye)        // 9 right eye
+            sphere(skin)       // 10 neck
+            box(robeLight)     // 11 cloak
+            sphere(robeLight)  // 12 left sleeve
+            sphere(robeLight)  // 13 right sleeve
+            sphere(skin)       // 14 left hand
+            sphere(skin)       // 15 right hand
+            sphere(robe)       // 16 left trouser leg
+            sphere(robe)       // 17 right trouser leg
+            box(leather)       // 18 left boot
+            box(leather)       // 19 right boot
+            box(leather)       // 20 belt
+            box(Color(.76f, .58f, .24f, 1f)) // 21 buckle
+            box(leather)       // 22 belt pouch
+            sphere(hairLight)  // 23 side lock
+            sphere(hairLight)  // 24 side lock
         }
+        // A default 180° facing yaw points the character down -Z, away from the
+        // camera, which starts behind him on +Z.
+        facingYaw = 180f
         syncPlayer()
     }
 
@@ -464,23 +498,48 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             scene.modelInstance.transform.setTranslation(player)
             return
         }
-        if(playerParts.size<11)return
-        val stride=sin(walkClock)*.22f
-        playerParts[0].transform.setToTranslation(player.x,.76f+player.y,player.z)
-        playerParts[1].transform.setToTranslation(player.x,1.55f+player.y,player.z)
-        playerParts[2].transform.setToTranslation(player.x,.9f+player.y,player.z+.27f)
-        playerParts[3].transform.setToTranslation(player.x+.48f,.86f+player.y,player.z)
-        playerParts[3].transform.rotate(Vector3.X,stride*55f)
-        playerParts[4].transform.setToTranslation(player.x-.48f,.86f+player.y,player.z)
-        playerParts[4].transform.rotate(Vector3.X,-stride*55f)
-        playerParts[5].transform.setToTranslation(player.x-.2f,.24f+player.y,player.z)
-        playerParts[5].transform.rotate(Vector3.X,-stride*45f)
-        playerParts[6].transform.setToTranslation(player.x+.2f,.24f+player.y,player.z)
-        playerParts[6].transform.rotate(Vector3.X,stride*45f)
-        playerParts[7].transform.setToTranslation(player.x,.08f+player.y,player.z)
-        playerParts[8].transform.setToTranslation(player.x,1.76f+player.y,player.z-.03f)
-        playerParts[9].transform.setToTranslation(player.x,.38f+player.y,player.z)
-        playerParts[10].transform.setToTranslation(player.x,.98f+player.y,player.z+.42f)
+        if (playerParts.size < 25) return
+        val stride = sin(walkClock) * .20f
+        val yawRad = Math.toRadians(facingYaw.toDouble()).toFloat()
+        val cosYaw = cos(yawRad)
+        val sinYaw = sin(yawRad)
+
+        fun place(index: Int, x: Float, y: Float, z: Float,
+                  sx: Float, sy: Float, sz: Float, swing: Float = 0f) {
+            val worldX = player.x + x * cosYaw + z * sinYaw
+            val worldZ = player.z - x * sinYaw + z * cosYaw
+            val transform = playerParts[index].transform
+            transform.setToScaling(sx, sy, sz)
+            transform.rotate(Vector3.Y, facingYaw)
+            if (swing != 0f) transform.rotate(Vector3.X, swing)
+            transform.setTranslation(worldX, player.y + y, worldZ)
+        }
+
+        place(0, 0f, 1.03f, 0f, .36f, .58f, .25f)      // tailored blue coat
+        place(1, 0f, 1.08f, .205f, .22f, .43f, .045f)  // ivory shirt panel
+        place(2, 0f, 1.72f, .015f, .245f, .30f, .225f) // face
+        place(3, 0f, 1.94f, -.015f, .28f, .16f, .25f)  // hair crown
+        place(4, 0f, 1.73f, -.17f, .25f, .25f, .12f)  // back hair
+        place(5, 0f, 1.83f, .22f, .105f, .17f, .09f)
+        place(6, -.135f, 1.82f, .19f, .105f, .15f, .085f)
+        place(7, .135f, 1.82f, .19f, .105f, .15f, .085f)
+        place(8, -.09f, 1.735f, .222f, .035f, .045f, .018f)
+        place(9, .09f, 1.735f, .222f, .035f, .045f, .018f)
+        place(10, 0f, 1.43f, 0f, .12f, .13f, .12f)
+        place(11, 0f, .96f, -.205f, .48f, .66f, .075f) // cloak behind shoulders
+        place(12, -.39f, 1.13f, 0f, .145f, .34f, .15f, stride * 1.7f)
+        place(13, .39f, 1.13f, 0f, .145f, .34f, .15f, -stride * 1.7f)
+        place(14, -.42f, .78f, .045f, .105f, .12f, .10f, stride)
+        place(15, .42f, .78f, .045f, .105f, .12f, .10f, -stride)
+        place(16, -.16f, .39f, 0f, .145f, .36f, .16f, -stride * 1.4f)
+        place(17, .16f, .39f, 0f, .145f, .36f, .16f, stride * 1.4f)
+        place(18, -.16f, .105f, .075f, .16f, .12f, .25f)
+        place(19, .16f, .105f, .075f, .16f, .12f, .25f)
+        place(20, 0f, .63f, .01f, .38f, .065f, .27f)
+        place(21, 0f, .63f, .155f, .07f, .075f, .035f)
+        place(22, .25f, .56f, .015f, .12f, .15f, .10f)
+        place(23, -.22f, 1.70f, .015f, .09f, .18f, .12f)
+        place(24, .22f, 1.70f, .015f, .09f, .18f, .12f)
     }
 
     private fun updateStick(x:Float,y:Float) {
