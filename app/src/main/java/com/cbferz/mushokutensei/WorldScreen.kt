@@ -349,18 +349,44 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         builder.createSphere(s,s,s,14,14,Material(ColorAttribute.createDiffuse(c)),usage)
 
     private fun buildPlayer() {
-        // The supplied Rudeus GLB contains a 136-joint skin. Some mobile GLES
-        // drivers / shader-provider paths still select libGDX's default 12-bone
-        // shader despite a custom palette. Use the native 3D fallback on Android
-        // until the model is re-exported with a mobile-safe rig.
+        // Prefer the bundled rigged character model. The ModelBatch shader palette
+        // is configured for 144 joints, enough for this 136-joint skin.
+        // Keep the procedural model as a defensive fallback for unsupported devices.
         playerCharacterScene = null
         playerCharacterAsset?.dispose()
         playerCharacterAsset = null
-        Gdx.app.log("AetherValley", "Using mobile-safe procedural Rudeus model (skinned GLB disabled)")
- 
-        // Detailed, original low-poly anime adventurer fallback. It is built from real
-        // 3D meshes (not billboard art or the old block mannequin) and faces local +Z.
+
+        val characterFile = Gdx.files.internal("characters/rudeus.glb")
+        if (characterFile.exists()) {
+            try {
+                val asset = GLBLoader().load(characterFile)
+                val scene = Scene(asset.scene)
+                val bounds = BoundingBox()
+                scene.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight()
+                check(sourceHeight > 0.001f) { "Rudeus GLB has empty model bounds" }
+                playerCharacterScale = 1.82f / sourceHeight
+                scene.modelInstance.transform.setToScaling(
+                    playerCharacterScale, playerCharacterScale, playerCharacterScale
+                )
+                scene.modelInstance.transform.rotate(Vector3.Y, 180f)
+                scene.modelInstance.transform.setTranslation(player)
+                playerCharacterAsset = asset
+                playerCharacterScene = scene
+                Gdx.app.log("AetherValley",
+                    "Loaded rigged Rudeus GLB (" + sourceHeight + "m source, 136-joint shader palette)")
+            } catch (error: Exception) {
+                playerCharacterAsset?.dispose()
+                playerCharacterAsset = null
+                playerCharacterScene = null
+                Gdx.app.error("AetherValley", "Rudeus GLB failed; using safe fallback model", error)
+            }
+        } else {
+            Gdx.app.error("AetherValley", "characters/rudeus.glb is missing; using safe fallback model")
+        }
+
         if (playerCharacterScene == null) {
+            Gdx.app.log("AetherValley", "Using detailed procedural anime adventurer fallback")
             fun sphere(color: Color) {
                 val model = makeSphere(1f, color)
                 playerModels.add(model)
@@ -380,66 +406,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             val ivory = Color(.88f, .84f, .72f, 1f)
             val eye = Color(.10f, .34f, .62f, 1f)
 
-            // 0..22: tunic, shirt, face, hair silhouette/fringe, eyes, cloak,
-            // articulated limbs, boots, belt and small adventurer details.
-            sphere(robe)       // 0 torso / long coat
-            sphere(ivory)      // 1 shirt front
-            sphere(skin)       // 2 head
-            sphere(hair)       // 3 hair cap
-            sphere(hair)       // 4 rear hair
-            sphere(hairLight)  // 5 center fringe
-            sphere(hairLight)  // 6 left fringe
-            sphere(hairLight)  // 7 right fringe
-            sphere(eye)        // 8 left eye
-            sphere(eye)        // 9 right eye
-            sphere(skin)       // 10 neck
-            box(robeLight)     // 11 cloak
-            sphere(robeLight)  // 12 left sleeve
-            sphere(robeLight)  // 13 right sleeve
-            sphere(skin)       // 14 left hand
-            sphere(skin)       // 15 right hand
-            sphere(robe)       // 16 left trouser leg
-            sphere(robe)       // 17 right trouser leg
-            box(leather)       // 18 left boot
-            box(leather)       // 19 right boot
-            box(leather)       // 20 belt
-            box(Color(.76f, .58f, .24f, 1f)) // 21 buckle
-            box(leather)       // 22 belt pouch
-            sphere(hairLight)  // 23 side lock
-            sphere(hairLight)  // 24 side lock
-            // Additional facial structure, layered hair, tailoring and equipment.
-            sphere(skin)       // 25 nose bridge
-            sphere(skin)       // 26 left ear
-            sphere(skin)       // 27 right ear
-            sphere(hair)       // 28 left eyebrow
-            sphere(hair)       // 29 right eyebrow
-            sphere(hairLight)  // 30 swept fringe lock
-            sphere(hairLight)  // 31 swept fringe lock
-            sphere(hair)       // 32 rear hair lock
-            sphere(hair)       // 33 rear hair lock
-            box(ivory)         // 34 raised collar
-            box(robeLight)     // 35 left coat lapel
-            box(robeLight)     // 36 right coat lapel
-            box(ivory)         // 37 left coat piping
-            box(ivory)         // 38 right coat piping
-            sphere(ivory)      // 39 upper coat button
-            sphere(ivory)      // 40 lower coat button
-            box(leather)       // 41 diagonal belt strap
-            box(leather)       // 42 pouch flap
-            sphere(robeLight)  // 43 left sleeve cuff
-            sphere(robeLight)  // 44 right sleeve cuff
-            box(leather)       // 45 left boot cuff
-            box(leather)       // 46 right boot cuff
-            sphere(Color(.76f, .58f, .24f, 1f)) // 47 cloak clasp
-            sphere(hairLight)  // 48 left pointed side lock
-            sphere(hairLight)  // 49 right pointed side lock
-            sphere(ivory)      // 50 left eye catchlight
-            sphere(ivory)      // 51 right eye catchlight
-            sphere(Color(.55f, .25f, .25f, 1f)) // 52 subtle mouth
-            box(robe)          // 53 lower coat hem
+            sphere(robe); sphere(ivory); sphere(skin); sphere(hair); sphere(hair)
+            sphere(hairLight); sphere(hairLight); sphere(hairLight); sphere(eye); sphere(eye)
+            sphere(skin); box(robeLight); sphere(robeLight); sphere(robeLight); sphere(skin)
+            sphere(skin); sphere(robe); sphere(robe); box(leather); box(leather); box(leather)
+            box(Color(.76f, .58f, .24f, 1f)); box(leather); sphere(hairLight); sphere(hairLight)
+            sphere(skin); sphere(skin); sphere(skin); sphere(hair); sphere(hair)
+            sphere(hairLight); sphere(hairLight); sphere(hair); sphere(hair)
+            box(ivory); box(robeLight); box(robeLight); box(ivory); box(ivory)
+            sphere(ivory); sphere(ivory); box(leather); box(leather); sphere(robeLight)
+            sphere(robeLight); box(leather); box(leather); sphere(Color(.76f, .58f, .24f, 1f))
+            sphere(hairLight); sphere(hairLight); sphere(ivory); sphere(ivory)
+            sphere(Color(.55f, .25f, .25f, 1f)); box(robe)
         }
-        // A default 180° facing yaw points the character down -Z, away from the
-        // camera, which starts behind him on +Z.
+
         facingYaw = 180f
         syncPlayer()
     }
