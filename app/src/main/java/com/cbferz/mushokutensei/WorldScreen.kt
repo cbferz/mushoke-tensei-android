@@ -349,30 +349,15 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         builder.createSphere(s,s,s,14,14,Material(ColorAttribute.createDiffuse(c)),usage)
 
     private fun buildPlayer() {
-        // Load an externally supplied, licensed Rudeus GLB when one is bundled.
-        val rudeusFile = Gdx.files.internal("characters/rudeus.glb")
-        if (rudeusFile.exists()) {
-            try {
-                val asset = GLBLoader().load(rudeusFile)
-                val scene = Scene(asset.scene)
-                val bounds = BoundingBox()
-                scene.modelInstance.calculateBoundingBox(bounds)
-                val modelHeight = bounds.getHeight()
-                val scale = if (modelHeight > .001f) 1.8f / modelHeight else 1f
-                playerCharacterScale = scale
-                scene.modelInstance.transform.setToScaling(scale, scale, scale)
-                scene.modelInstance.transform.setTranslation(player)
-                playerCharacterAsset = asset
-                playerCharacterScene = scene
-                Gdx.app.log("AetherValley", "Loaded bundled Rudeus GLB player model")
-            } catch (error: Exception) {
-                playerCharacterAsset?.dispose()
-                playerCharacterAsset = null
-                playerCharacterScene = null
-                Gdx.app.error("AetherValley", "Could not load Rudeus player model", error)
-            }
-        }
-
+        // The supplied Rudeus GLB contains a 136-joint skin. Some mobile GLES
+        // drivers / shader-provider paths still select libGDX's default 12-bone
+        // shader despite a custom palette. Use the native 3D fallback on Android
+        // until the model is re-exported with a mobile-safe rig.
+        playerCharacterScene = null
+        playerCharacterAsset?.dispose()
+        playerCharacterAsset = null
+        Gdx.app.log("AetherValley", "Using mobile-safe procedural Rudeus model (skinned GLB disabled)")
+ 
         // Detailed, original low-poly anime adventurer fallback. It is built from real
         // 3D meshes (not billboard art or the old block mannequin) and faces local +Z.
         if (playerCharacterScene == null) {
