@@ -930,9 +930,11 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }
         shapes.end()
         hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
-        font.color=Color.WHITE;font.data.setScale(1f)
+        // Scale typography with the short screen edge: fixed-size labels were too small on high-resolution phones.
+        val uiScale = (minOf(w, h) / 720f).coerceIn(1f, 1.65f)
+        font.color=Color.WHITE;font.data.setScale(1.22f * uiScale)
         font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+(if(daylight>.5f)"DAY" else "NIGHT")+"   •   "+weather,24f,h-20f)
-        font.data.setScale(.68f)
+        font.data.setScale(.86f * uiScale)
         font.color = Color(.55f,.84f,1f,1f)
         font.draw(hud,"QUEST · THE FIRST STEPS",w*.705f,h*.895f)
         font.color = Color.WHITE
@@ -941,17 +943,17 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.draw(hud,if(firstStepsCompleted)"Reward claimed" else collected.size.coerceAtMost(3).toString()+"/3 found",w*.705f,h*.835f)
         font.color = Color(.78f,.88f,.8f,1f)
         font.draw(hud,"TOWN RADAR",w*.835f,h*.92f)
-        font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
+        font.data.setScale(.92f * uiScale);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
         font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
         font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
         npcSystem.nearestPrompt(player)?.let { nearby ->
-            font.color = Color(.98f,.84f,.55f,1f); font.data.setScale(.72f)
+            font.color = Color(.98f,.84f,.55f,1f); font.data.setScale(.82f * uiScale)
             font.draw(hud,"TALK  ·  "+nearby,24f,h-134f)
         }
         font.draw(hud,"AETHER "+collected.size+"/6",24f,h-68f)
-        font.data.setScale(.72f)
+        font.data.setScale(.82f * uiScale)
         font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
-        font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.68f)
+        font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.86f * uiScale)
         font.draw(hud,"FREE EXPLORATION · MOONFLOWERS "+collectedFlowers.size+"/3 · RUNESTONES "+collectedRunes.size+"/3",24f,h-116f)
         font.color=Color.WHITE
         if(inventoryVisible){
@@ -965,11 +967,11 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.draw(hud,"Mana: "+mana.toInt()+"/100",w*.35f,h*.46f)
             font.draw(hud,"Moonflowers: "+collectedFlowers.size+"/3",w*.35f,h*.42f)
             font.draw(hud,"Runestones: "+collectedRunes.size+"/3",w*.35f,h*.38f)
-            font.color=Color(.65f,.78f,.85f,1f);font.data.setScale(.72f)
+            font.color=Color(.65f,.78f,.85f,1f);font.data.setScale(.82f * uiScale)
             font.draw(hud,"Tap the satchel icon to close",w*.35f,h*.36f)
         }
         if(mapVisible){
-            font.color=Color.WHITE;font.data.setScale(.72f)
+            font.color=Color.WHITE;font.data.setScale(.82f * uiScale)
             font.draw(hud,"VALLEY MAP",w*.79f,h*.89f)
             font.draw(hud,"You are the gold marker",w*.78f,h*.585f)
         }
@@ -995,7 +997,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             font.draw(hud,"TALK / E — continue",w*.72f,h*.075f)
         }
         if(noticeTime>0f){font.color=Color(.98f,.92f,.72f,1f);font.data.setScale(.95f);font.draw(hud,notice,w*.28f,h*.16f)}
-        font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.72f)
+        font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.82f * uiScale)
         font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  M: map  •  BACK: menu",18f,18f)
         hud.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
@@ -1095,8 +1097,24 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long,pr
             if(kotlin.math.abs(x)<12f&&kotlin.math.abs(z)<14f)return@repeat
             val kind=r.nextFloat()
             if(kind<.62f){
-                objects.add(ModelInstance(models[1]).apply{transform.setToTranslation(x,.9f,z)})
-                objects.add(ModelInstance(models[2]).apply{transform.setToTranslation(x,2.7f,z)})
+                // Layered crowns break the old single-perfect-sphere silhouette.
+                // Slightly varied scale and offset create a fuller, irregular canopy.
+                objects.add(ModelInstance(models[1]).apply {
+                    transform.setToScaling(.82f, 1.12f, .82f)
+                    transform.setTranslation(x, .92f, z)
+                })
+                objects.add(ModelInstance(models[2]).apply {
+                    transform.setToScaling(.82f, .88f, .82f)
+                    transform.setTranslation(x, 2.72f, z)
+                })
+                objects.add(ModelInstance(models[2]).apply {
+                    transform.setToScaling(.56f, .61f, .58f)
+                    transform.setTranslation(x - .82f, 2.55f, z + .28f)
+                })
+                objects.add(ModelInstance(models[2]).apply {
+                    transform.setToScaling(.60f, .64f, .57f)
+                    transform.setTranslation(x + .76f, 2.62f, z - .22f)
+                })
                 blockers.add(Vector2(x,z) to 1.05f)
             }else if(kind<.82f){
                 objects.add(ModelInstance(models[3]).apply{transform.setToTranslation(x,.35f,z)})
