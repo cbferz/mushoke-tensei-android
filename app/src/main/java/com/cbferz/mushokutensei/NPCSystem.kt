@@ -139,7 +139,7 @@ internal class NPCSystem(
                 "A long road calls for patience.","The tavern is a good place to hear news."),
             d("Timothy","Adventurer",friendly,-2f,-27f,"8C6D50","8D6B45","timothy",
                 "We have a new expedition planned.","Watch the weather."),
-            d("Gisu","Merchant and adventurer",neutral,4f,-27f,"A77B49","6C4D37","gisu",
+            d("Gisu","Merchant and adventurer",neutral,8f,-4f,"A77B49","6C4D37","gisu",
                 "I always have a useful deal.","Information is worth more than gold."),
             d("Gustav Dedoldia","Tribal chief",neutral,29f,14f,"78604B","514136","gustav",
                 "My people value courage.","Respect the rules of the village."),
