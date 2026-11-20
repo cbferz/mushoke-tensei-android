@@ -46,7 +46,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         VertexAttributes.Usage.Normal.toLong() or VertexAttributes.Usage.TextureCoordinates.toLong()
     private val physics = PhysicsWorld()
     private val physicsProps = PhysicsProps(physics, builder, usage)
-    private val townDistrict = TownDistrict(builder, usage)
+    private val townDistrict = TownDistrict(builder, usage, physics)
     private val terrain = Terrain(builder, usage, physics)
     private val audio = AudioManager()
     private val combat = CombatSystem()
