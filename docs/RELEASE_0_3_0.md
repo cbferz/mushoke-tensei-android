@@ -16,3 +16,6 @@ The Android player avatar remains a procedural mobile-safe 3D character. The bun
 
 ## Release note
 This is an early-access test build. If repository signing secrets are not configured, the release APK is signed with Gradle's default debug key. It is for direct testing and is not a Google Play production build.
+
+
+Release pipeline: triggered from the feature branch after the workflow signing condition was corrected.
