@@ -80,6 +80,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val openedChests = mutableSetOf<Int>().apply { for(i in 0..2) if((saved.openedChests and (1 shl i)) != 0) add(i) }
     private var staticPropCount = 0
     private val collected = mutableSetOf<Int>().apply { addAll(0 until saved.collectedSeeds.coerceIn(0,6)) }
+    private var firstStepsCompleted = collected.size >= 3
     private var mana = saved.mana.coerceIn(0f,100f)
     private var health = saved.health
     private var potionCount = saved.potions
@@ -717,7 +718,14 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val nearest=crystals.indices.filter{it !in collected}.minByOrNull{p.dst2(crystals[it])}
         if(nearest!=null&&p.dst2(crystals[nearest])<8f){
             collected.add(nearest);mana=(mana+12f).coerceAtMost(100f);awardExperience(15)
-            notify("Aether Crystal collected: "+collected.size+"/6  •  +15 XP")
+            if (collected.size >= 3 && !firstStepsCompleted) {
+                firstStepsCompleted = true
+                potionCount++
+                awardExperience(50)
+                notify("Quest complete: The First Steps • +50 XP • +1 potion")
+            } else {
+                notify("Aether Crystal collected: "+collected.size+"/6  •  +15 XP")
+            }
             rebuildCrystals();saveGame()
         }else notify("Nothing nearby. Explore the valley.")
     }
@@ -891,9 +899,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         font.color = Color(.55f,.84f,1f,1f)
         font.draw(hud,"QUEST · THE FIRST STEPS",w*.705f,h*.895f)
         font.color = Color.WHITE
-        font.draw(hud,"Gather Aether Crystals",w*.705f,h*.865f)
+        font.draw(hud,if(firstStepsCompleted)"Quest complete!" else "Gather 3 Aether Crystals",w*.705f,h*.865f)
         font.color = Color(.88f,.82f,.65f,1f)
-        font.draw(hud,collected.size.toString()+"/6 found",w*.705f,h*.835f)
+        font.draw(hud,if(firstStepsCompleted)"Reward claimed" else collected.size.coerceAtMost(3).toString()+"/3 found",w*.705f,h*.835f)
         font.color = Color(.78f,.88f,.8f,1f)
         font.draw(hud,"TOWN RADAR",w*.835f,h*.92f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
