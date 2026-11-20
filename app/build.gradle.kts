@@ -70,9 +70,9 @@ val generateAetherAssets by tasks.registering {
         val audioDir = File(root, "audio").apply { mkdirs() }
         val size = 1024
         val palettes = mapOf(
-            "grass" to intArrayOf(36, 83, 42, 74, 119, 54),
+            "grass" to intArrayOf(27, 57, 38, 67, 91, 58),
             "bark" to intArrayOf(65, 39, 24, 119, 78, 42),
-            "leaves" to intArrayOf(22, 67, 31, 63, 126, 52),
+            "leaves" to intArrayOf(19, 51, 29, 54, 99, 49),
             "stone" to intArrayOf(66, 72, 82, 145, 151, 160),
             "dirt" to intArrayOf(76, 48, 29, 139, 97, 58),
             "sand" to intArrayOf(126, 103, 67, 193, 166, 111),
@@ -151,8 +151,8 @@ android {
         applicationId = "com.cbferz.mushokutensei"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.4.0"
     }
 
     signingConfigs {
