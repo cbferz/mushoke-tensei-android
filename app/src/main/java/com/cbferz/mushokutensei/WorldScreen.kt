@@ -17,6 +17,8 @@ import com.badlogic.gdx.graphics.g3d.Material
 import com.badlogic.gdx.graphics.g3d.Model
 import com.badlogic.gdx.graphics.g3d.ModelBatch
 import com.badlogic.gdx.graphics.g3d.ModelInstance
+import com.badlogic.gdx.graphics.g3d.shaders.DefaultShader
+import com.badlogic.gdx.graphics.g3d.utils.DefaultShaderProvider
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
@@ -37,7 +39,11 @@ import com.cbferz.mushokutensei.physics.PhysicsWorld
 
 /** Offline third-person fantasy RPG. Geometry is generated locally at startup. */
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
-    private val models = ModelBatch()
+    // The bundled Rudeus GLB has 136 joints; libGDX's default shader palette is only 12.
+    // Configure a palette large enough for the complete skin, with a small safety margin.
+    private val models = ModelBatch(
+        DefaultShaderProvider(DefaultShader.Config().apply { numBones = 144 })
+    )
     private val env = Environment()
     private val environmentCycle = EnvironmentCycle(env)
     private val camera = PerspectiveCamera(67f, 1f, 1f)
