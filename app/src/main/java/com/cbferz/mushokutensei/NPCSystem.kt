@@ -343,6 +343,12 @@ internal class NPCSystem(
         }
     }
 
+    fun nearestPrompt(player: Vector3, maxDistance: Float = 5.2f): String? {
+        val actor = actors.minByOrNull { it.position.dst2(player) } ?: return null
+        if (actor.position.dst2(player) > maxDistance * maxDistance) return null
+        return actor.definition.name + " · " + actor.definition.role
+    }
+
     fun talkNearest(player: Vector3, maxDistance: Float = 3.8f): Pair<String, String>? {
         val actor = actors.minByOrNull { it.position.dst2(player) } ?: return null
         if (actor.position.dst2(player) > maxDistance * maxDistance) return null
