@@ -87,6 +87,7 @@ jobs:
           retention-days: 14
 
   emulator-smoke-test:
+    if: false # User tests APK on their own device; never launch an emulator.
     name: Launch game on Android emulator
     needs: build-debug
     runs-on: ubuntu-latest
@@ -184,9 +185,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.0
+          tag_name: v0.4.1
           target_commitish: ${{ github.sha }}
-          name: Aether Valley 0.4.0
+          name: Aether Valley 0.4.1
           body: |
             Aether Valley 0.4.0 — reflection crash compatibility fix.
 
