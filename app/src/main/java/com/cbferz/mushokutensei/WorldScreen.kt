@@ -72,6 +72,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var playerCharacterAsset: SceneAsset? = null
     private var playerCharacterScene: Scene? = null
     private var playerCharacterScale = 1f
+    private var playerIdleAnimationId: String? = null
+    private var playerWalkAnimationId: String? = null
+    private var playerActiveAnimationId: String? = null
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
@@ -95,7 +98,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var level = saved.level
     private var yaw = 0f
     private var pitch = 18f
-    private var cameraDistance = 7f
+    private var cameraDistance = 9.5f
     private val stick = Vector2()
     private val stickCenter = Vector2()
     private var stickRadius = 72f
@@ -365,16 +368,51 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 scene.modelInstance.calculateBoundingBox(bounds)
                 val sourceHeight = bounds.getHeight()
                 check(sourceHeight > 0.001f) { "Rudeus GLB has empty model bounds" }
-                playerCharacterScale = 1.82f / sourceHeight
+
+                // Normalize the imported avatar to a human scale and anchor its actual
+                // bounding-box floor at the physics body's feet. Some GLBs have an
+                // off-centre armature origin; translating the root directly to player
+                // makes the mesh float or intersect the camera.
+                playerCharacterScale = (1.72f / sourceHeight).coerceIn(0.001f, 4f)
+                val center = bounds.getCenter(Vector3())
+                val floorAnchor = Vector3(center.x, bounds.min.y, center.z)
+                    .scl(playerCharacterScale)
+                    .rotate(Vector3.Y, 180f)
                 scene.modelInstance.transform.setToScaling(
                     playerCharacterScale, playerCharacterScale, playerCharacterScale
                 )
                 scene.modelInstance.transform.rotate(Vector3.Y, 180f)
-                scene.modelInstance.transform.setTranslation(player)
+                scene.modelInstance.transform.setTranslation(
+                    player.x - floorAnchor.x,
+                    player.y - floorAnchor.y,
+                    player.z - floorAnchor.z
+                )
+
+                // Use the asset's real skeletal clips when present. Never leave a
+                // skinned avatar in an arbitrary bind/T-pose if an idle clip exists.
+                val clips = scene.modelInstance.animations
+                playerIdleAnimationId = null
+                playerWalkAnimationId = null
+                playerActiveAnimationId = null
+                for (i in 0 until clips.size) {
+                    val id = clips[i].id
+                    val key = id.lowercase()
+                    if (playerIdleAnimationId == null &&
+                        (key.contains("idle") || key.contains("stand"))) playerIdleAnimationId = id
+                    if (playerWalkAnimationId == null &&
+                        (key.contains("walk") || key.contains("run"))) playerWalkAnimationId = id
+                }
+                if (clips.size > 0) {
+                    if (playerIdleAnimationId == null) playerIdleAnimationId = clips[0].id
+                    playerActiveAnimationId = playerIdleAnimationId
+                    scene.animationController?.setAnimation(playerActiveAnimationId, -1)
+                }
                 playerCharacterAsset = asset
                 playerCharacterScene = scene
                 Gdx.app.log("AetherValley",
-                    "Loaded rigged Rudeus GLB (" + sourceHeight + "m source, 136-joint shader palette)")
+                    "Loaded Rudeus GLB: height=$sourceHeight, clips=" +
+                        (0 until clips.size).joinToString { clips[it].id } +
+                        ", shader bone palette=144")
             } catch (error: Exception) {
                 playerCharacterAsset?.dispose()
                 playerCharacterAsset = null
@@ -508,9 +546,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun syncPlayer() {
         playerCharacterScene?.let { scene ->
-            scene.modelInstance.transform.setToScaling(playerCharacterScale, playerCharacterScale, playerCharacterScale)
+            val center = BoundingBox()
+            scene.modelInstance.calculateBoundingBox(center)
+            val floorAnchor = Vector3(center.getCenterX(), center.min.y, center.getCenterZ())
+                .scl(playerCharacterScale)
+                .rotate(Vector3.Y, facingYaw)
+            scene.modelInstance.transform.setToScaling(
+                playerCharacterScale, playerCharacterScale, playerCharacterScale
+            )
             scene.modelInstance.transform.rotate(Vector3.Y, facingYaw)
-            scene.modelInstance.transform.setTranslation(player)
+            scene.modelInstance.transform.setTranslation(
+                player.x - floorAnchor.x,
+                player.y - floorAnchor.y,
+                player.z - floorAnchor.z
+            )
             return
         }
         if (playerParts.size < 54) return
@@ -607,13 +656,16 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(w<=0||h<=0)return
         camera.viewportWidth=w.toFloat(); camera.viewportHeight=h.toFloat()
         camera.near=.1f; camera.far=260f
-        camera.fieldOfView = if (running && moveVelocity.len2() > 1f) 71f else 67f
+        // Wider third-person framing keeps the complete avatar on screen on
+        // landscape phones and prevents the camera from clipping through tall meshes.
+        camera.fieldOfView = if (running && moveVelocity.len2() > 1f) 73f else 70f
         val yr=Math.toRadians(yaw.toDouble()).toFloat()
         val pr=Math.toRadians(pitch.toDouble()).toFloat()
         val horizontal=cameraDistance*cos(pr)
+        val targetY = player.y + 1.05f
         camera.position.set(player.x+sin(yr)*horizontal,
-            player.y+1.25f+sin(pr)*cameraDistance,player.z+cos(yr)*horizontal)
-        camera.lookAt(player.x,player.y+.95f,player.z)
+            targetY+sin(pr)*cameraDistance,player.z+cos(yr)*horizontal)
+        camera.lookAt(player.x,targetY,player.z)
         camera.up.set(Vector3.Y); camera.update()
     }
 
@@ -645,6 +697,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             facingYaw = Math.toDegrees(kotlin.math.atan2(desiredX.toDouble(), desiredZ.toDouble())).toFloat()
         } else {
             walkClock *= kotlin.math.exp((-8f * dt).toDouble()).toFloat()
+        }
+        val desiredClip = if (moving) playerWalkAnimationId ?: playerIdleAnimationId
+            else playerIdleAnimationId
+        if (desiredClip != null && desiredClip != playerActiveAnimationId) {
+            playerCharacterScene?.animationController?.setAnimation(desiredClip, -1)
+            playerActiveAnimationId = desiredClip
         }
 
         // Collision chunks must exist before the physics step; physics owns gravity, jumping
