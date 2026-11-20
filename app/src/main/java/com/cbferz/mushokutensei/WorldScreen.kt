@@ -402,6 +402,36 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             box(leather)       // 22 belt pouch
             sphere(hairLight)  // 23 side lock
             sphere(hairLight)  // 24 side lock
+            // Additional facial structure, layered hair, tailoring and equipment.
+            sphere(skin)       // 25 nose bridge
+            sphere(skin)       // 26 left ear
+            sphere(skin)       // 27 right ear
+            sphere(hair)       // 28 left eyebrow
+            sphere(hair)       // 29 right eyebrow
+            sphere(hairLight)  // 30 swept fringe lock
+            sphere(hairLight)  // 31 swept fringe lock
+            sphere(hair)       // 32 rear hair lock
+            sphere(hair)       // 33 rear hair lock
+            box(ivory)         // 34 raised collar
+            box(robeLight)     // 35 left coat lapel
+            box(robeLight)     // 36 right coat lapel
+            box(ivory)         // 37 left coat piping
+            box(ivory)         // 38 right coat piping
+            sphere(ivory)      // 39 upper coat button
+            sphere(ivory)      // 40 lower coat button
+            box(leather)       // 41 diagonal belt strap
+            box(leather)       // 42 pouch flap
+            sphere(robeLight)  // 43 left sleeve cuff
+            sphere(robeLight)  // 44 right sleeve cuff
+            box(leather)       // 45 left boot cuff
+            box(leather)       // 46 right boot cuff
+            sphere(Color(.76f, .58f, .24f, 1f)) // 47 cloak clasp
+            sphere(hairLight)  // 48 left pointed side lock
+            sphere(hairLight)  // 49 right pointed side lock
+            sphere(ivory)      // 50 left eye catchlight
+            sphere(ivory)      // 51 right eye catchlight
+            sphere(Color(.55f, .25f, .25f, 1f)) // 52 subtle mouth
+            box(robe)          // 53 lower coat hem
         }
         // A default 180° facing yaw points the character down -Z, away from the
         // camera, which starts behind him on +Z.
@@ -498,7 +528,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             scene.modelInstance.transform.setTranslation(player)
             return
         }
-        if (playerParts.size < 25) return
+        if (playerParts.size < 54) return
         val stride = sin(walkClock) * .20f
         val yawRad = Math.toRadians(facingYaw.toDouble()).toFloat()
         val cosYaw = cos(yawRad)
@@ -540,6 +570,38 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         place(22, .25f, .56f, .015f, .12f, .15f, .10f)
         place(23, -.22f, 1.70f, .015f, .09f, .18f, .12f)
         place(24, .22f, 1.70f, .015f, .09f, .18f, .12f)
+        // Face: nose, ears, brows and eye highlights add readable depth at close range.
+        place(25, 0f, 1.70f, .252f, .045f, .065f, .065f)
+        place(26, -.245f, 1.72f, 0f, .055f, .09f, .055f)
+        place(27, .245f, 1.72f, 0f, .055f, .09f, .055f)
+        place(28, -.09f, 1.795f, .225f, .07f, .022f, .025f)
+        place(29, .09f, 1.795f, .225f, .07f, .022f, .025f)
+        // Layered swept hair locks rather than a single smooth cap.
+        place(30, -.105f, 1.88f, .205f, .075f, .13f, .09f)
+        place(31, .105f, 1.87f, .205f, .075f, .14f, .09f)
+        place(32, -.17f, 1.78f, -.19f, .08f, .17f, .11f)
+        place(33, .17f, 1.78f, -.19f, .08f, .17f, .11f)
+        // Layered blue coat, pale trim, fasteners and leather adventurer gear.
+        place(34, 0f, 1.43f, .08f, .18f, .075f, .16f)
+        place(35, -.13f, 1.28f, .205f, .095f, .23f, .045f, 0f)
+        place(36, .13f, 1.28f, .205f, .095f, .23f, .045f, 0f)
+        place(37, -.315f, .98f, .12f, .025f, .39f, .035f)
+        place(38, .315f, .98f, .12f, .025f, .39f, .035f)
+        place(39, 0f, 1.25f, .252f, .025f, .025f, .018f)
+        place(40, 0f, 1.12f, .252f, .025f, .025f, .018f)
+        place(41, .18f, .69f, .02f, .045f, .25f, .045f, -.22f)
+        place(42, .25f, .55f, .105f, .105f, .07f, .025f)
+        place(43, -.39f, .89f, .02f, .16f, .065f, .16f, stride * 1.7f)
+        place(44, .39f, .89f, .02f, .16f, .065f, .16f, -stride * 1.7f)
+        place(45, -.16f, .22f, .025f, .17f, .065f, .18f)
+        place(46, .16f, .22f, .025f, .17f, .065f, .18f)
+        place(47, 0f, 1.48f, -.245f, .055f, .055f, .035f)
+        place(48, -.22f, 1.60f, .11f, .065f, .13f, .08f)
+        place(49, .22f, 1.60f, .11f, .065f, .13f, .08f)
+        place(50, -.09f, 1.745f, .244f, .012f, .016f, .008f)
+        place(51, .09f, 1.745f, .244f, .012f, .016f, .008f)
+        place(52, 0f, 1.655f, .243f, .035f, .012f, .012f)
+        place(53, 0f, .56f, -.12f, .34f, .11f, .035f)
     }
 
     private fun updateStick(x:Float,y:Float) {
