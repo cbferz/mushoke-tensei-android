@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/physics-core]
     tags: ["v*"]
   pull_request:
     branches: [main]
