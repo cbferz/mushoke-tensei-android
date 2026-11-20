@@ -21,6 +21,7 @@ internal class TownDistrict(
     private val models = mutableListOf<Model>()
     private val instances = mutableListOf<ModelInstance>()
     private var built = false
+    private val translationScratch = Vector3()
 
     private fun box(w: Float, h: Float, d: Float, color: Color): Model =
         builder.createBox(w, h, d, Material(ColorAttribute.createDiffuse(color)), usage).also(models::add)
@@ -180,8 +181,9 @@ internal class TownDistrict(
     fun render(batch: ModelBatch, environment: Environment, playerX: Float, playerZ: Float) {
         // The keep is intentionally distant; nearby town props remain visible without extra draw work.
         instances.forEach { instance ->
-            val dx = instance.transform.getTranslation(Vector3()).x - playerX
-            val dz = instance.transform.getTranslation(Vector3()).z - playerZ
+            val position = instance.transform.getTranslation(translationScratch)
+            val dx = position.x - playerX
+            val dz = position.z - playerZ
             if (dx * dx + dz * dz <= 105f * 105f) batch.render(instance, environment)
         }
     }
