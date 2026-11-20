@@ -14,7 +14,8 @@ data class SaveData(
     val dayClock:Float=0f,
     val herbsCollected:Int=0,
     val runesCollected:Int=0,
-    val openedChests:Int=0
+    val openedChests:Int=0,
+    val gold:Int=50
 )
 
 object LocalSave{
@@ -33,7 +34,8 @@ object LocalSave{
             dayClock=p.getFloat("day_clock",0f).coerceAtLeast(0f),
             herbsCollected=p.getInteger("herbs",0).coerceIn(0,3),
             runesCollected=p.getInteger("runes",0).coerceIn(0,3),
-            openedChests=p.getInteger("chests",0).coerceIn(0,7)
+            openedChests=p.getInteger("chests",0).coerceIn(0,7),
+            gold=p.getInteger("gold",50).coerceIn(0,999999)
         )
     }
     fun store(data:SaveData){
@@ -50,6 +52,7 @@ object LocalSave{
             putInteger("herbs",data.herbsCollected.coerceIn(0,3))
             putInteger("runes",data.runesCollected.coerceIn(0,3))
             putInteger("chests",data.openedChests.coerceIn(0,7))
+            putInteger("gold",data.gold.coerceIn(0,999999))
             flush()
         }
     }
