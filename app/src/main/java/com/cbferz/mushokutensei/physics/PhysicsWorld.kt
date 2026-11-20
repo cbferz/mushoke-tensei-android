@@ -587,7 +587,8 @@ class PhysicsWorld(var field: HeightField = FlatGround) {
         const val MAX_STEPS_PER_FRAME = 4
         const val MAX_FRAME_SECONDS = 0.1f
 
-        const val GRAVITY = 18f
+        /** Matches the hand-tuned jump feel the game already had (14 m/s^2, 5.35 m/s jump = ~1 m). */
+        const val GRAVITY = 14f
         const val TERMINAL_SPEED = 30f
         const val SLIDE_SPEED = 3f
         const val SNAP_DOWN = 0.35f

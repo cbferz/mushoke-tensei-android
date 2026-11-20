@@ -33,6 +33,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
+import com.cbferz.mushokutensei.physics.PhysicsWorld
 
 /** Offline third-person fantasy RPG. Geometry is generated locally at startup. */
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
@@ -43,7 +44,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val builder = ModelBuilder()
     private val usage = VertexAttributes.Usage.Position.toLong() or
         VertexAttributes.Usage.Normal.toLong() or VertexAttributes.Usage.TextureCoordinates.toLong()
-    private val terrain = Terrain(builder, usage)
+    private val physics = PhysicsWorld()
+    private val physicsProps = PhysicsProps(physics, builder, usage)
+    private val terrain = Terrain(builder, usage, physics)
     private val audio = AudioManager()
     private val combat = CombatSystem()
     private val npcSystem by lazy {
@@ -236,6 +239,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         CrashLog.stage("WorldScreen: nature assets done")
         terrain.update(player)
         CrashLog.stage("WorldScreen: terrain chunks built")
+        physics.player.teleport(player.x, 0f, player.z)
+        physicsProps.populate()
+        CrashLog.stage("WorldScreen: physics ready (static colliders=${physics.staticCount}, props=${physicsProps.count})")
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
         CrashLog.stage("WorldScreen.show: end")
@@ -534,32 +540,21 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             walkClock *= kotlin.math.exp((-8f * dt).toDouble()).toFloat()
         }
 
-        // Load nearby collision chunks before testing the proposed movement.
+        // Collision chunks must exist before the physics step; physics owns gravity, jumping
+        // (buffer + coyote time), ground contact and collisions (see physics/PhysicsWorld.kt).
         terrain.update(player)
-        jumpBuffer = if (jumpRequested) .16f else (jumpBuffer - dt).coerceAtLeast(0f)
-        coyoteTime = if (grounded) .12f else (coyoteTime - dt).coerceAtLeast(0f)
-        val nextX = player.x + moveVelocity.x * dt
-        val nextZ = player.z + moveVelocity.y * dt
-        if (!terrain.blocked(nextX, player.z, .43f)) player.x = nextX else moveVelocity.x = 0f
-        if (!terrain.blocked(player.x, nextZ, .43f)) player.z = nextZ else moveVelocity.y = 0f
-
-        if (jumpBuffer > 0f && coyoteTime > 0f) {
-            verticalSpeed = 5.35f
-            grounded = false
-            jumpBuffer = 0f
-            coyoteTime = 0f
-        }
+        val body = physics.player
+        body.moveX = moveVelocity.x
+        body.moveZ = moveVelocity.y
+        if (jumpRequested) body.requestJump()
         jumpRequested = false
-        if (!grounded) {
-            verticalSpeed = (verticalSpeed - 14f * dt).coerceAtLeast(-22f)
-            player.y += verticalSpeed * dt
-            if (player.y <= 0f) {
-                player.y = 0f
-                verticalSpeed = 0f
-                grounded = true
-            }
-        }
+        physics.update(dt)
+        player.set(body.x, body.y, body.z)
+        grounded = body.grounded
+        verticalSpeed = body.vy
+        moveVelocity.set(body.vx, body.vz) // zeroed against walls so the velocity smoothing does not push into them
         terrain.update(player)
+        physicsProps.sync()
         syncPlayer()
     }
 
@@ -619,6 +614,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private fun castPulse() {
         if(spellCooldown>0f||mana<30f){notify(if(mana<30f)"Not enough mana." else "Aether is recharging.");return}
         mana-=30f;combat.mana=mana;spellCooldown=2.8f;pulseTime=.9f
+        physics.applyRadialImpulse(player.x, player.y + .8f, player.z, 7f, 14f) // launches nearby pumpkins, nudges boulders
         val p=Vector2(player.x,player.z);var count=0
         crystals.indices.filter{it !in collected}.forEach{i->
             if(p.dst2(crystals[i])<36f){collected.add(i);count++}
@@ -682,6 +678,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         models.begin(camera)
         terrain.render(models,env)
         props.forEach{models.render(it,env)}
+        physicsProps.render(models, env, player.x, player.z)
         natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
         playerParts.forEach{models.render(it,env)}
         playerCharacterScene?.let { scene ->
@@ -809,19 +806,29 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun dispose(){
         if(disposed)return
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
-        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose()
+        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose();physicsProps.dispose()
         playerCharacterAsset?.dispose(); playerCharacterAsset = null; playerCharacterScene = null
         npcSystem.dispose()
         natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
 }
 
-private class Terrain(private val builder:ModelBuilder,private val usage:Long){
+/** Physics group of the permanent village colliders; chunk groups are packed (cx, cz) pairs and can never equal this. */
+private const val VILLAGE_STATIC_GROUP = Int.MIN_VALUE
+
+private class Terrain(private val builder:ModelBuilder,private val usage:Long,private val physics:PhysicsWorld){
     private data class Chunk(val objects:MutableList<ModelInstance>,val blockers:MutableList<Pair<Vector2,Float>>)
     private val chunks=mutableMapOf<Long,Chunk>()
     private val models=mutableListOf<Model>()
     private val textures=mutableListOf<Texture>()
     private val size=28f
+    private var lastCx=Int.MIN_VALUE
+    private var lastCz=Int.MIN_VALUE
+
+    init {
+        // Houses and shrine (same footprint as the legacy blocked() check).
+        listOf(Vector2(8f,8f),Vector2(-8f,10f),Vector2(0f,-11f)).forEach{physics.addCylinder(VILLAGE_STATIC_GROUP,it.x,it.y,2.28f,0f,4f)}
+    }
 
     fun loadTextures() {
         if (models.isNotEmpty()) return
@@ -843,9 +850,24 @@ private class Terrain(private val builder:ModelBuilder,private val usage:Long){
         models.add(builder.createSphere(.42f,.42f,.42f,12,12,material(6),usage))
     }
     fun update(p:Vector3){
-        val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt();val keep=mutableSetOf<Long>()
-        for(x in cx-2..cx+2)for(z in cz-2..cz+2){val k=key(x,z);keep.add(k);if(k !in chunks)chunks[k]=build(x,z)}
-        chunks.keys.retainAll(keep)
+        val cx=floor(p.x/size).toInt();val cz=floor(p.z/size).toInt()
+        if(cx==lastCx&&cz==lastCz)return // same chunk as last time: nothing to load or unload
+        lastCx=cx;lastCz=cz
+        val keep=mutableSetOf<Long>()
+        for(x in cx-2..cx+2)for(z in cz-2..cz+2){
+            val k=key(x,z);keep.add(k)
+            if(k !in chunks){val chunk=build(x,z);chunks[k]=chunk;registerColliders(x,z,chunk)}
+        }
+        val it=chunks.keys.iterator()
+        while(it.hasNext()){val k=it.next();if(k !in keep){it.remove();physics.removeGroup(chunkGroup((k shr 32).toInt(),k.toInt()))}}
+    }
+    private fun chunkGroup(cx:Int,cz:Int)=((cx and 0xffff) shl 16) or (cz and 0xffff)
+    private fun registerColliders(cx:Int,cz:Int,chunk:Chunk){
+        val group=chunkGroup(cx,cz)
+        for((center,r) in chunk.blockers){
+            // Trees (r > 0.9) are tall walls; rocks are 0.7 m high, so a jump can land on top of them.
+            physics.addCylinder(group,center.x,center.y,r,0f,if(r>.9f)3f else .7f)
+        }
     }
     private fun build(cx:Int,cz:Int):Chunk{
         val objects=mutableListOf<ModelInstance>();val blockers=mutableListOf<Pair<Vector2,Float>>()

@@ -82,5 +82,21 @@ Files / symbols:
 Validation:
 - Change committed separately. Confirm the CI run for the new commit before treating it as build-verified.
 
+[2026-11-20 | Claude | physics core / startup diagnostics]
+Observation:
+- Added a bounded pure-Kotlin physics core (physics/**) with 24 JVM tests (all green in CI) and wired it into WorldScreen on branch feature/physics-core, based on PR #3 head f7a69d4. Nothing was pushed to feature/rework-mobile-controls; the work arrives as a PR INTO it.
+- Startup: x86/x86_64 native packaging bug (substring match on "natives-x86") is fixed in app/build.gradle.kts; CrashLog/CrashActivity show a crash screen instead of a silent close (PR #2).
+Risk / reason:
+- WorldScreen.kt is shared. My hunks: fields (physics, physicsProps, Terrain gets a physics param), show() (teleport + populate), move() (physics replaces the old blocked()/gravity block), castPulse() (radial impulse), render() (physicsProps.render), dispose(), and Terrain (registers colliders per chunk, update() returns early while the chunk is unchanged). Re-read before touching these.
+- Terrain.blocked() is unchanged; NPCSystem still uses it. NPCs and nature GLB assets are not colliders yet. NPCs could switch to physics.isBlocked(x, z, r).
+- Gravity is 14 (matches the old jump feel), not 18.
+Suggested action:
+- Rebase/merge carefully if you change move(); keep the physics.update(dt) call once per frame.
+- If you add world objects that should block the player, call physics.addCylinder/addBox with a group id and removeGroup on unload. No quests.
+Files / symbols:
+- physics/{PhysicsWorld,Bodies,StaticColliders,HeightField}.kt, PhysicsProps.kt, app/src/test/**, .github/workflows/unit-tests.yml, docs/PHYSICS.md.
+Validation:
+- JVM unit tests only. Not run on a device or emulator; the real arm64 launch crash cause is still unknown until a crash screen/boot log from a phone is available.
+
 ================================
 END OF SHARED NOTES
