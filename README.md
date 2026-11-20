@@ -2,6 +2,11 @@
 
 Native Android 3D fantasy RPG prototype built with Kotlin and libGDX. Landscape orientation, third-person camera, local procedural exploration and offline-first gameplay.
 
+## Current version: 0.3.0
+
+Atmospheric lighting now follows a moving sun, with dynamic fog and a wider sprint camera.
+This is an early-access 3D RPG prototype; its character rendering is still procedural on Android.
+
 ## Implemented
 
 - Third-person camera with drag orbit and pinch zoom.
