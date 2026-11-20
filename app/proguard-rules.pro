@@ -6,3 +6,9 @@
 # gdx-gltf uses reflection for GLTF model parsing.
 -keep class net.mgsx.gltf.** { *; }
 -dontwarn net.mgsx.gltf.**
+
+# libGDX and the GLTF loader instantiate some types reflectively. Keep game classes
+# and constructors as well: obfuscated short names in crash reports hide the actual type.
+-keep class com.cbferz.mushokutensei.** { *; }
+-keepclassmembers class ** { public <init>(); }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
