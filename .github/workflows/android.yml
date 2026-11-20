@@ -185,11 +185,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.1
+          tag_name: v0.4.2
           target_commitish: ${{ github.sha }}
-          name: Aether Valley 0.4.1
+          name: Aether Valley 0.4.2
           body: |
-            Aether Valley 0.4.0 — reflection crash compatibility fix.
+            Aether Valley 0.4.2 — player avatar framing, floor anchoring and skeletal animation selection.
 
             This is an early-access test build. If release signing secrets are not configured,
             Gradle signs the APK with its default debug key. It is suitable for direct testing,
