@@ -30,6 +30,8 @@ import net.mgsx.gltf.loaders.gltf.GLTFLoader
 import net.mgsx.gltf.scene3d.scene.Scene
 import net.mgsx.gltf.scene3d.scene.SceneAsset
 import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.math.Quaternion
+import com.badlogic.gdx.graphics.g3d.model.Node
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.cos
@@ -76,6 +78,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var playerIdleAnimationId: String? = null
     private var playerWalkAnimationId: String? = null
     private var playerActiveAnimationId: String? = null
+    private val playerRigNodes = mutableMapOf<String, Node>()
+    private val playerRigBaseRotations = mutableMapOf<String, Quaternion>()
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
     private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
@@ -409,6 +413,29 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                     playerActiveAnimationId = playerIdleAnimationId
                     scene.animationController?.setAnimation(playerActiveAnimationId, -1)
                 }
+
+                // This particular Rudeus GLB contains a 136-joint skin but NO
+                // animation clips. Cache the actual arm/leg joints and their bind
+                // rotations so the game can pose the rig procedurally instead of
+                // displaying the imported bind pose with both arms stretched out.
+                playerRigNodes.clear()
+                playerRigBaseRotations.clear()
+                val rigJointIds = listOf(
+                    "arm_L0_0_jnt_092", "arm_R0_0_jnt_0115",
+                    "arm_L0_1_jnt_093", "arm_R0_1_jnt_0116",
+                    "leg_L0_0_jnt_08", "leg_R0_0_jnt_013",
+                    "leg_L0_1_jnt_09", "leg_R0_1_jnt_014"
+                )
+                rigJointIds.forEach { id ->
+                    val joint = scene.modelInstance.getNode(id, true)
+                    if (joint != null) {
+                        playerRigNodes[id] = joint
+                        playerRigBaseRotations[id] = joint.rotation.cpy()
+                    }
+                }
+                Gdx.app.log("AetherValley",
+                    "Rig joints cached=" + playerRigNodes.size + "/" + rigJointIds.size +
+                        "; animation clips=" + clips.size)
                 playerCharacterAsset = asset
                 playerCharacterScene = scene
                 Gdx.app.log("AetherValley",
@@ -544,6 +571,30 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         moonflowers.forEachIndexed { i,p -> if(i !in collectedFlowers) props.add(ModelInstance(herb).apply { transform.setToTranslation(p.x,.42f,p.y) }) }
         runestones.forEachIndexed { i,p -> if(i !in collectedRunes) props.add(ModelInstance(rune).apply { transform.setToTranslation(p.x,.48f,p.y) }) }
         chests.forEachIndexed { i,p -> if(i !in openedChests) props.add(ModelInstance(chest).apply { transform.setToTranslation(p.x,.36f,p.y) }) }
+    }
+
+    /** Procedural walk/idle pose for the bundled rig, whose GLB has no clips. */
+    private fun updateProceduralPlayerRig() {
+        val swing = if (moveVelocity.len2() > .02f) sin(walkClock) * 22f else 0f
+        fun rotateJoint(id: String, axis: Vector3, degrees: Float) {
+            val node = playerRigNodes[id] ?: return
+            val base = playerRigBaseRotations[id] ?: return
+            node.rotation.set(base).mul(Quaternion().setFromAxis(axis, degrees))
+        }
+
+        // The source rig's upper-arm bones point laterally from the shoulders.
+        // Rotate them down from the bind pose; then add a small opposing gait swing.
+        rotateJoint("arm_L0_0_jnt_092", Vector3.Y, 52f + swing * .32f)
+        rotateJoint("arm_R0_0_jnt_0115", Vector3.Y, -52f - swing * .32f)
+        rotateJoint("arm_L0_1_jnt_093", Vector3.Y, -8f - abs(swing) * .12f)
+        rotateJoint("arm_R0_1_jnt_0116", Vector3.Y, 8f + abs(swing) * .12f)
+
+        // Legs alternate naturally with the arms; knees flex only during the forward swing.
+        rotateJoint("leg_L0_0_jnt_08", Vector3.Y, -swing)
+        rotateJoint("leg_R0_0_jnt_013", Vector3.Y, swing)
+        rotateJoint("leg_L0_1_jnt_09", Vector3.Y, maxOf(0f, swing) * .42f)
+        rotateJoint("leg_R0_1_jnt_014", Vector3.Y, maxOf(0f, -swing) * .42f)
+        playerCharacterScene?.modelInstance?.calculateTransforms()
     }
 
     private fun syncPlayer() {
@@ -880,6 +931,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         playerParts.forEach{models.render(it,env)}
         playerCharacterScene?.let { scene ->
             scene.animationController?.update(dt)
+            if (playerActiveAnimationId == null) updateProceduralPlayerRig()
             models.render(scene, env)
         }
         npcSystem.render(models, env)
