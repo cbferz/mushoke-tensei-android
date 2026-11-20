@@ -103,7 +103,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var level = saved.level
     private var yaw = 0f
     private var pitch = 18f
-    private var cameraDistance = 8.5f
+    private var cameraDistance = 10f
     private val stick = Vector2()
     private val stickCenter = Vector2()
     private var stickRadius = 72f
@@ -378,7 +378,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 // bounding-box floor at the physics body's feet. Some GLBs have an
                 // off-centre armature origin; translating the root directly to player
                 // makes the mesh float or intersect the camera.
-                playerCharacterScale = (1.45f / sourceHeight).coerceIn(0.001f, 4f)
+                playerCharacterScale = (1.88f / sourceHeight).coerceIn(0.001f, 4f)
                 val center = bounds.getCenter(Vector3())
                 playerCharacterFloorAnchor.set(center.x, bounds.min.y, center.z)
                     .scl(playerCharacterScale)
@@ -576,27 +576,27 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     /** Procedural walk/idle pose for the bundled rig, whose GLB has no clips. */
     private fun updateProceduralPlayerRig() {
         val moving = moveVelocity.len2() > .02f
-        val swing = if (moving) sin(walkClock) * 18f else 0f
+        val swing = if (moving) sin(walkClock) * 12f else 0f
         fun rotateJoint(id: String, axis: Vector3, degrees: Float) {
             val node = playerRigNodes[id] ?: return
             val base = playerRigBaseRotations[id] ?: return
             node.rotation.set(base).mul(Quaternion().setFromAxis(axis, degrees))
         }
 
-        // The shoulder bases are mirrored in this GLB. Positive local-Y
-        // rotation on BOTH upper-arm joints lowers both arms. Opposite signs
-        // put the right arm back into a T-pose.
-        rotateJoint("arm_L0_0_jnt_092", Vector3.Y, 82f + swing * .12f)
-        rotateJoint("arm_R0_0_jnt_0115", Vector3.Y, 82f - swing * .12f)
-        // A slight elbow bend keeps the arms relaxed instead of rigid.
-        rotateJoint("arm_L0_1_jnt_093", Vector3.Y, 9f)
-        rotateJoint("arm_R0_1_jnt_0116", Vector3.Y, 9f)
+        // Relaxed neutral pose: rotate the shoulder joints in their local
+        // roll plane, not the previous yaw plane that pushed the forearms
+        // forward into a stiff "zombie" reach. Keep the arms close to the robe.
+        rotateJoint("arm_L0_0_jnt_092", Vector3.Z, 76f + swing * .10f)
+        rotateJoint("arm_R0_0_jnt_0115", Vector3.Z, -76f - swing * .10f)
+        rotateJoint("arm_L0_1_jnt_093", Vector3.Z, -14f)
+        rotateJoint("arm_R0_1_jnt_0116", Vector3.Z, 14f)
 
-        // Alternate legs during locomotion; return to neutral while standing.
-        rotateJoint("leg_L0_0_jnt_08", Vector3.Y, if (moving) -swing else 0f)
-        rotateJoint("leg_R0_0_jnt_013", Vector3.Y, if (moving) swing else 0f)
-        rotateJoint("leg_L0_1_jnt_09", Vector3.Y, if (moving) maxOf(0f, swing) * .42f else 0f)
-        rotateJoint("leg_R0_1_jnt_014", Vector3.Y, if (moving) maxOf(0f, -swing) * .42f else 0f)
+        // Leg swing is around the forward/back axis; small knee flex prevents
+        // the stiff dangling-leg look without exaggerated marching.
+        rotateJoint("leg_L0_0_jnt_08", Vector3.X, if (moving) -swing else 0f)
+        rotateJoint("leg_R0_0_jnt_013", Vector3.X, if (moving) swing else 0f)
+        rotateJoint("leg_L0_1_jnt_09", Vector3.X, if (moving) maxOf(0f, swing) * .35f else 0f)
+        rotateJoint("leg_R0_1_jnt_014", Vector3.X, if (moving) maxOf(0f, -swing) * .35f else 0f)
         playerCharacterScene?.modelInstance?.calculateTransforms()
     }
 
