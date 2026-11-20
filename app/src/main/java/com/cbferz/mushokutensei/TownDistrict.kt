@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.g3d.ModelInstance
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
+import com.cbferz.mushokutensei.physics.PhysicsWorld
 
 /**
  * A compact, hand-built fantasy town district. All geometry is generated locally:
@@ -16,7 +17,8 @@ import com.badlogic.gdx.math.Vector3
  */
 internal class TownDistrict(
     private val builder: ModelBuilder,
-    private val usage: Long
+    private val usage: Long,
+    private val physics: PhysicsWorld
 ) {
     private val models = mutableListOf<Model>()
     private val instances = mutableListOf<ModelInstance>()
@@ -44,6 +46,18 @@ internal class TownDistrict(
     fun build() {
         if (built) return
         built = true
+        // Static collision volumes keep the player out of solid town structures.
+        houseCollision.forEach { (x, z, radius) ->
+            physics.addCylinder(COLLISION_GROUP, x, z, radius, 0f, 4.8f)
+        }
+        listOf(
+            Triple(0f, 0f, 2.75f), Triple(-6.5f, -5.5f, 1.45f),
+            Triple(6.5f, -5.5f, 1.45f), Triple(-6.5f, 5.5f, 1.45f),
+            Triple(6.5f, 5.5f, 1.45f)
+        ).forEach { (x, z, radius) ->
+            physics.addCylinder(COLLISION_GROUP, x, z, radius, 0f, 2.8f)
+        }
+        physics.addCylinder(COLLISION_GROUP, 0f, -55f, 13.5f, 0f, 11f)
 
         val stone = Color(.48f, .49f, .48f, 1f)
         val lightStone = Color(.66f, .62f, .53f, 1f)
@@ -190,8 +204,17 @@ internal class TownDistrict(
 
     fun dispose() {
         instances.clear()
+        physics.removeGroup(COLLISION_GROUP)
         models.forEach { it.dispose() }
         models.clear()
         built = false
     }
 }
+
+private val houseCollision = listOf(
+    Triple(-15f, -1f, 3.2f), Triple(15f, -1f, 3.2f),
+    Triple(-15f, 14f, 3.0f), Triple(15f, 14f, 3.0f),
+    Triple(-25f, -12f, 3.0f), Triple(25f, -12f, 3.0f)
+)
+
+private const val COLLISION_GROUP = Int.MIN_VALUE + 1
