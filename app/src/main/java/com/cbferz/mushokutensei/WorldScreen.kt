@@ -46,6 +46,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         VertexAttributes.Usage.Normal.toLong() or VertexAttributes.Usage.TextureCoordinates.toLong()
     private val physics = PhysicsWorld()
     private val physicsProps = PhysicsProps(physics, builder, usage)
+    private val townDistrict = TownDistrict(builder, usage)
     private val terrain = Terrain(builder, usage, physics)
     private val audio = AudioManager()
     private val combat = CombatSystem()
@@ -232,7 +233,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         buildPlayer()
         CrashLog.stage("WorldScreen: player built")
         buildVillage()
-        CrashLog.stage("WorldScreen: village built")
+        townDistrict.build()
+        CrashLog.stage("WorldScreen: village district built")
         npcSystem.totalCount // Force NPC creation on the GL thread after GDX initialization.
         CrashLog.stage("WorldScreen: NPC roster initialized")
         loadNatureAssets()
@@ -798,6 +800,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         updateCamera(Gdx.graphics.width,Gdx.graphics.height)
         models.begin(camera)
         terrain.render(models,env)
+        townDistrict.render(models, env, player.x, player.z)
         props.forEach{models.render(it,env)}
         physicsProps.render(models, env, player.x, player.z)
         natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
@@ -929,6 +932,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
         playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose();physicsProps.dispose()
         playerCharacterAsset?.dispose(); playerCharacterAsset = null; playerCharacterScene = null
+        townDistrict.dispose()
         npcSystem.dispose()
         natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
