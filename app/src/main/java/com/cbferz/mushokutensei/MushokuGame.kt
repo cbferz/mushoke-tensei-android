@@ -11,7 +11,7 @@ class MushokuGame : Game() {
     override fun create() {
         Gdx.app.logLevel = Application.LOG_DEBUG
         CrashLog.stage("Game.create() on GL thread")
-        CrashLog.stage("AETHER_BUILD=0.2.0 / mobile-safe-player")
+        CrashLog.stage("AETHER_BUILD=0.3.1 / reflection-safe-release")
         logGlInfo()
         guarded("create menu") { setScreen(MainMenuScreen(this)) }
         CrashLog.stage(CrashLog.STAGE_READY)
