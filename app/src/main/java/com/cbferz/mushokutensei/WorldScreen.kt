@@ -72,6 +72,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var playerCharacterAsset: SceneAsset? = null
     private var playerCharacterScene: Scene? = null
     private var playerCharacterScale = 1f
+    private val playerCharacterFloorAnchor = Vector3()
     private var playerIdleAnimationId: String? = null
     private var playerWalkAnimationId: String? = null
     private var playerActiveAnimationId: String? = null
@@ -375,9 +376,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
                 // makes the mesh float or intersect the camera.
                 playerCharacterScale = (1.72f / sourceHeight).coerceIn(0.001f, 4f)
                 val center = bounds.getCenter(Vector3())
-                val floorAnchor = Vector3(center.x, bounds.min.y, center.z)
+                playerCharacterFloorAnchor.set(center.x, bounds.min.y, center.z)
                     .scl(playerCharacterScale)
                     .rotate(Vector3.Y, 180f)
+                val floorAnchor = playerCharacterFloorAnchor
                 scene.modelInstance.transform.setToScaling(
                     playerCharacterScale, playerCharacterScale, playerCharacterScale
                 )
@@ -546,11 +548,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
     private fun syncPlayer() {
         playerCharacterScene?.let { scene ->
-            val center = BoundingBox()
-            scene.modelInstance.calculateBoundingBox(center)
-            val floorAnchor = Vector3(center.getCenterX(), center.min.y, center.getCenterZ())
-                .scl(playerCharacterScale)
-                .rotate(Vector3.Y, facingYaw)
+            val floorAnchor = playerCharacterFloorAnchor.cpy()
+                .rotate(Vector3.Y, facingYaw - 180f)
             scene.modelInstance.transform.setToScaling(
                 playerCharacterScale, playerCharacterScale, playerCharacterScale
             )
