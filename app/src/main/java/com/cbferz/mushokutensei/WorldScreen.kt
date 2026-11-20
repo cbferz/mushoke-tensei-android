@@ -212,14 +212,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
 
         override fun keyDown(key: Int): Boolean {
             when (key) {
-                Input.Keys.ESCAPE, Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
+                Input.Keys.ESCAPE, Input.Keys.BACK -> { if (shopVisible) shopVisible = false else { saveGame(); game.returnToMenu() }; return true }
                 Input.Keys.SPACE -> jumpRequested = true
                 Input.Keys.SHIFT_LEFT, Input.Keys.SHIFT_RIGHT -> running = true
                 Input.Keys.E -> interact()
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
                 Input.Keys.I -> inventoryVisible = !inventoryVisible
-                Input.Keys.ESCAPE -> if (shopVisible) shopVisible = false
             }
             return false
         }
@@ -713,20 +712,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         val p=Vector2(player.x,player.z)
         val chestIndex=chests.indices.firstOrNull{it !in openedChests && p.dst2(chests[it])<8f}
         if(chestIndex!=null){
-            openedChests.add(chestIndex);potionCount++;awardExperience(20)
-            notify("Hidden chest opened! +1 potion, +20 XP.")
+            openedChests.add(chestIndex);potionCount++;gold+=10;awardExperience(20)
+            notify("Hidden chest opened! +1 potion, +10 gold, +20 XP.")
             rebuildCrystals();saveGame();return
         }
         val flowerIndex=moonflowers.indices.firstOrNull{it !in collectedFlowers && p.dst2(moonflowers[it])<8f}
         if(flowerIndex!=null){
-            collectedFlowers.add(flowerIndex);awardExperience(8)
-            notify("Moonflower gathered · discovered "+collectedFlowers.size+"/3")
+            collectedFlowers.add(flowerIndex);gold+=5;awardExperience(8)
+            notify("Moonflower gathered · +5 gold · discovered "+collectedFlowers.size+"/3")
             rebuildCrystals();saveGame();return
         }
         val runeIndex=runestones.indices.firstOrNull{it !in collectedRunes && p.dst2(runestones[it])<8f}
         if(runeIndex!=null){
-            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);awardExperience(12)
-            notify("Ancient runestone discovered · "+collectedRunes.size+"/3")
+            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);gold+=7;awardExperience(12)
+            notify("Ancient runestone discovered · +7 gold · "+collectedRunes.size+"/3")
             rebuildCrystals();saveGame();return
         }
         if(p.dst2(0f,-11f)<12f){
@@ -739,8 +738,9 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             if (collected.size >= 3 && !firstStepsCompleted) {
                 firstStepsCompleted = true
                 potionCount++
+                gold += 25
                 awardExperience(50)
-                notify("Quest complete: The First Steps • +50 XP • +1 potion")
+                notify("Quest complete: The First Steps • +50 XP • +1 potion • +25 gold")
             } else {
                 notify("Aether Crystal collected: "+collected.size+"/6  •  +15 XP")
             }
@@ -820,7 +820,7 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         combat.update(dt, player)
         mana = combat.mana
         val newDefeats = (combat.defeated - lastCombatDefeated).coerceAtLeast(0)
-        if (newDefeats > 0) awardExperience(newDefeats * 25)
+        if (newDefeats > 0) { awardExperience(newDefeats * 25); gold += newDefeats * 8 }
         lastCombatDefeated = combat.defeated
         npcSystem.update(dt, player)
         val area = when {
@@ -980,6 +980,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (shopVisible) {
             font.color = Color(.55f,.84f,1f,1f); font.data.setScale(1.05f)
             font.draw(hud,"GISU'S TRAVELING SHOP",w*.34f,h*.69f)
+            font.color = Color(.95f,.72f,.62f,1f); font.data.setScale(.75f)
+            font.draw(hud,"X",w*.715f,h*.715f)
             font.color = Color(.96f,.84f,.56f,1f); font.data.setScale(.82f)
             font.draw(hud,"Gold: "+gold,w*.42f,h*.63f)
             font.color = Color.WHITE; font.data.setScale(.78f)
