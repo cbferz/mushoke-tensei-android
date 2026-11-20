@@ -14,6 +14,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository for GitHub CLI
+        uses: actions/checkout@v4
+
       - name: Download tested CI artifact
         uses: actions/download-artifact@v4
         with:
