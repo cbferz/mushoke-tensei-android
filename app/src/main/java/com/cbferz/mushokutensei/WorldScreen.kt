@@ -626,7 +626,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private fun updateCamera(w:Int,h:Int) {
         if(w<=0||h<=0)return
         camera.viewportWidth=w.toFloat(); camera.viewportHeight=h.toFloat()
-        camera.near=.1f; camera.far=180f
+        camera.near=.1f; camera.far=260f
+        camera.fieldOfView = if (running && moveVelocity.len2() > 1f) 71f else 67f
         val yr=Math.toRadians(yaw.toDouble()).toFloat()
         val pr=Math.toRadians(pitch.toDouble()).toFloat()
         val horizontal=cameraDistance*cos(pr)
