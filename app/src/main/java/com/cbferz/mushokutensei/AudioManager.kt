@@ -33,7 +33,7 @@ class AudioManager {
                 next.play()
             }
         } catch (error: Exception) {
-            Gdx.app.log("AetherValley", "Ambient audio unavailable: $name")
+            CrashLog.error("Ambient audio unavailable: $name", error)
             activeArea = name
         }
     }

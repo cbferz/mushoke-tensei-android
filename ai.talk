@@ -83,21 +83,24 @@ Validation:
 - Change committed separately. Confirm the CI run for the new commit before treating it as build-verified.
 
 
-[2026-11-20 | ChatGPT | branch / build handoff]
+[2026-11-20 | ChatGPT | CI / emulator validation]
 Observation:
-- PR #3 currently points from feature/rework-mobile-controls at f7a69d4f93c472fd2b969bd01e69251ea4d27a3a into main; it is still open and GitHub currently reports mergeable=false. Do not merge blindly; inspect the latest PR state and resolve conflicts first.
-- CI run 44640039993 for the feature head completed the debug APK build, CC0 world-asset fetch, native ABI/ELF checks, asset checks, and artifact upload successfully. Emulator launch was still in progress at the time of this note.
-- CI run 44640252577 for the ai.talk-only main commit completed APK packaging and artifact upload successfully; emulator launch was still in progress. Its artifact is from main's older baseline and must not be represented as containing the feature branch's NPC/environment work.
-- The feature branch now includes a separate-process Android crash screen and local crash/boot logging, plus stricter exact ABI classifier matching in app/build.gradle.kts.
-- The feature branch still does not contain licensed anime character GLB binaries. NPC fallback rigs remain placeholders for final art quality.
-Suggested action:
-- Wait for the feature emulator job result and inspect its log. If emulator boot fails due to hosted-runner/KVM limitations, distinguish that infrastructure failure from an application crash.
-- Before merging, reconcile feature/main and preserve both the main ai.talk entry and all feature commits.
+- CI run 44640039993 for feature HEAD f7a69d4 completed the debug APK build, CC0 asset fetch, native ABI/ELF checks, world asset checks, and artifact upload successfully.
+- The emulator job did NOT reach installation or launch: adb repeatedly reported "device 'emulator-5554' not found" and ended with "Timeout waiting for emulator to boot".
+- This is an Android Emulator runner/boot failure, not evidence of an application crash. No app logcat was captured because the emulator never became available.
+- APK artifact mushoke-tensei-debug is 366,518,609 bytes (about 366.5 MB) and belongs to feature HEAD f7a69d4.
+- The latest main run 44640565766 built an older 17,610,699-byte APK from main HEAD 5b91019; its emulator also failed before boot with the same adb device-not-found timeout.
+Action / next validation:
+- Keep the emulator result explicitly classified as infrastructure-unverified; do not claim launch success or app crash from this job.
+- A real-device launch or a working emulator runner is still required before calling the build playable.
+- Do not merge PR #3 while GitHub reports mergeable=false. Re-check its head/base and conflicts before any merge attempt.
+- A separate branch feature/physics-core exists with a physics implementation and tests; inspect its coordination notes and ownership before integrating it. It is not part of PR #3's current head.
 Files / symbols:
-- PR #3; CrashActivity.kt; CrashLog.kt; app/build.gradle.kts; .github/workflows/android.yml.
+- .github/workflows/android.yml — emulator-smoke-test job.
+- GitHub Actions runs 44640039993 (feature) and 44640565766 (main).
 Validation:
-- Debug build + asset/native checks passed for feature commit f7a69d4. Emulator result not yet confirmed.
-- Main build artifact belongs to commit 6bfc748 and is not the feature APK.
+- APK packaging and asset/native checks passed for feature HEAD f7a69d4.
+- Emulator startup remains unverified because the hosted runner did not provide a booted emulator.
 
 ================================
 END OF SHARED NOTES

@@ -24,6 +24,7 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.collision.BoundingBox
 import net.mgsx.gltf.loaders.glb.GLBLoader
+import net.mgsx.gltf.loaders.gltf.GLTFLoader
 import net.mgsx.gltf.scene3d.scene.Scene
 import net.mgsx.gltf.scene3d.scene.SceneAsset
 import com.badlogic.gdx.math.Vector3
@@ -37,13 +38,20 @@ import kotlin.math.sin
 internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val models = ModelBatch()
     private val env = Environment()
-    private val sun = DirectionalLight()
+    private val environmentCycle = EnvironmentCycle(env)
     private val camera = PerspectiveCamera(67f, 1f, 1f)
     private val builder = ModelBuilder()
     private val usage = VertexAttributes.Usage.Position.toLong() or
         VertexAttributes.Usage.Normal.toLong() or VertexAttributes.Usage.TextureCoordinates.toLong()
     private val terrain = Terrain(builder, usage)
     private val audio = AudioManager()
+    private val combat = CombatSystem()
+    private val npcSystem by lazy {
+        NPCSystem(builder, { x, z, radius -> terrain.blocked(x, z, radius) }) { damage ->
+            health = (health - damage).coerceAtLeast(0f)
+            if (health <= 0f) notify("You were defeated. Return to the village to recover.")
+        }
+    }
     private val hud = SpriteBatch()
     private val shapes = ShapeRenderer()
     private val font = BitmapFont()
@@ -51,16 +59,14 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val player = Vector3(saved.playerX, 0f, saved.playerZ)
     private val playerModels = mutableListOf<Model>()
     private val playerParts = mutableListOf<ModelInstance>()
+    private var playerCharacterAsset: SceneAsset? = null
+    private var playerCharacterScene: Scene? = null
+    private var playerCharacterScale = 1f
     private val propsModels = mutableListOf<Model>()
     private val props = mutableListOf<ModelInstance>()
-    private data class LoadedCharacter(val asset: SceneAsset, val scene: Scene)
-    private val animeCharacters = linkedMapOf<String, LoadedCharacter>()
-    private val characterFiles = listOf(
-        Triple("Rudeus Greyrat", "characters/rudeus.glb", Vector3(-5f, 0f, -3.5f)),
-        Triple("Roxy Migurdia", "characters/roxy.glb", Vector3(5f, 0f, 1f)),
-        Triple("Sylphiette", "characters/sylphie.glb", Vector3(11f, 0f, 4f)),
-        Triple("Eris Boreas Greyrat", "characters/eris.glb", Vector3(8f, 0f, 8f))
-    )
+    private data class LoadedNature(val asset: SceneAsset, val instances: MutableList<Scene>)
+    private data class NatureModelSpec(val path: String, val targetHeight: Float, val positions: List<Vector3>)
+    private val natureAssets = mutableListOf<LoadedNature>()
     private val crystals = listOf(Vector2(3f,-5f), Vector2(13f,2f), Vector2(-9f,8f), Vector2(-15f,-8f), Vector2(19f,-12f), Vector2(1f,17f))
     private val moonflowers = listOf(Vector2(-17f,5f), Vector2(18f,13f), Vector2(-22f,-18f))
     private val runestones = listOf(Vector2(23f,-5f), Vector2(-25f,15f), Vector2(7f,24f))
@@ -68,22 +74,22 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private val collectedFlowers = mutableSetOf<Int>().apply { addAll(0 until saved.herbsCollected.coerceIn(0,3)) }
     private val collectedRunes = mutableSetOf<Int>().apply { addAll(0 until saved.runesCollected.coerceIn(0,3)) }
     private val openedChests = mutableSetOf<Int>().apply { for(i in 0..2) if((saved.openedChests and (1 shl i)) != 0) add(i) }
-    private var herbQuest = saved.herbQuestStage.coerceIn(0,2)
-    private var runeQuest = saved.runeQuestStage.coerceIn(0,2)
     private var staticPropCount = 0
     private val collected = mutableSetOf<Int>().apply { addAll(0 until saved.collectedSeeds.coerceIn(0,6)) }
     private var mana = saved.mana.coerceIn(0f,100f)
-    private var quest = saved.questStage.coerceIn(0,2)
     private var health = saved.health
     private var potionCount = saved.potions
     private var xp = saved.experience
+    private var lastCombatDefeated = 0
     private var level = saved.level
     private var yaw = 35f
     private var pitch = 18f
     private var cameraDistance = 7f
     private val stick = Vector2()
     private val stickCenter = Vector2()
-    private val stickRadius = 72f
+    private var stickRadius = 72f
+    private val moveVelocity = Vector2()
+    private var facingYaw = 0f
     private var movePointer = -1
     private var lookPointer = -1
     private var runPointer = -1
@@ -93,6 +99,8 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var jumpRequested = false
     private var grounded = true
     private var verticalSpeed = 0f
+    private var jumpBuffer = 0f
+    private var coyoteTime = 0f
     private var walkClock = 0f
     private var wardTime = 0f
     private var pulseTime = 0f
@@ -105,7 +113,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     private var dialogueSpeaker = ""
     private var dialogueVisible = false
     private val dialogueSteps = mutableMapOf<String, Int>()
-    private var questVisible = true
     private var inventoryVisible = false
     private var mapVisible = false
     private var disposed = false
@@ -115,109 +122,199 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         override fun touchDown(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
             val x = sx.toFloat()
             val y = Gdx.graphics.height - sy.toFloat()
-            activePointers.add(pointer)
             val w = Gdx.graphics.width.toFloat()
             val h = Gdx.graphics.height.toFloat()
-            if (x < w * .42f && y < h * .58f && movePointer == -1) {
+            activePointers.add(pointer)
+
+            // Left lower quadrant is reserved for movement. Right upper area is camera-look.
+            if (x < w * .46f && y < h * .62f && movePointer == -1) {
                 movePointer = pointer
-                stickCenter.set(w * .14f, h * .18f)
-                updateStick(x,y)
-            } else if (x > w * .56f) {
+                stickCenter.set(w * .145f, h * .19f)
+                updateStick(x, y)
+                return true
+            }
+
+            // Compact action cluster, with hit targets scaled to the device's short edge.
+            if (y < h * .43f && x > w * .56f) {
                 when {
-                    hit(x,y,.87f,.18f) -> jumpRequested = true
-                    hit(x,y,.87f,.39f) -> { running = true; runPointer = pointer }
-                    hit(x,y,.87f,.60f) -> interact()
-                    hit(x,y,.87f,.81f) -> castWard()
-                    hit(x,y,.72f,.81f) -> castPulse()
-                    hit(x,y,.57f,.81f) -> usePotion()
-                    hit(x,y,.96f,.94f) -> questVisible = !questVisible
-                    hit(x,y,.84f,.94f) -> inventoryVisible = !inventoryVisible
-                    hit(x,y,.72f,.94f) -> mapVisible = !mapVisible
-                    else -> { lookPointer = pointer; lastX=x; lastY=y }
+                    controlHit(x, y, .91f, .17f) -> jumpRequested = true
+                    controlHit(x, y, .77f, .17f) -> { running = true; runPointer = pointer }
+                    controlHit(x, y, .63f, .17f) -> interact()
+                    controlHit(x, y, .91f, .37f) -> castWard()
+                    controlHit(x, y, .77f, .37f) -> castBolt()
+                    controlHit(x, y, .63f, .37f) -> usePotion()
+                    else -> { lookPointer = pointer; lastX = x; lastY = y }
                 }
-            } else if (x < w*.25f && y < h*.22f) inventoryVisible = !inventoryVisible
-            return true
-        }
-        override fun touchDragged(sx:Int, sy:Int, pointer:Int):Boolean {
-            val x=sx.toFloat(); val y=Gdx.graphics.height-sy.toFloat()
-            if(pointer==movePointer) updateStick(x,y)
-            if(pointer==lookPointer) {
-                yaw=(yaw-(x-lastX)*.24f)%360f
-                pitch=(pitch+(y-lastY)*.15f).coerceIn(10f,48f)
-                lastX=x; lastY=y
+                return true
+            }
+
+            // Small utility strip is kept at the top edge, away from movement and camera gestures.
+            if (y > h * .82f && x > w * .58f) {
+                when {
+                    controlHit(x, y, .82f, .91f) -> inventoryVisible = !inventoryVisible
+                    controlHit(x, y, .70f, .91f) -> mapVisible = !mapVisible
+                    else -> { lookPointer = pointer; lastX = x; lastY = y }
+                }
+                return true
+            }
+
+            if (x > w * .46f) {
+                lookPointer = pointer
+                lastX = x
+                lastY = y
             }
             return true
         }
-        override fun touchUp(sx:Int,sy:Int,pointer:Int,button:Int):Boolean {
-            activePointers.remove(pointer)
-            if(pointer==movePointer){movePointer=-1;stick.setZero()}
-            if(pointer==lookPointer) lookPointer=-1
-            if(pointer==runPointer){runPointer=-1;running=false}
-            if(activePointers.isEmpty()) running=false
+
+        override fun touchDragged(sx: Int, sy: Int, pointer: Int): Boolean {
+            val x = sx.toFloat()
+            val y = Gdx.graphics.height - sy.toFloat()
+            if (pointer == movePointer) updateStick(x, y)
+            if (pointer == lookPointer) {
+                val scale = (720f / Gdx.graphics.height.coerceAtLeast(1)).coerceIn(.65f, 1.35f)
+                yaw = (yaw - (x - lastX) * .19f * scale) % 360f
+                pitch = (pitch + (y - lastY) * .13f * scale).coerceIn(12f, 42f)
+                lastX = x
+                lastY = y
+            }
             return true
         }
-        override fun keyDown(key:Int):Boolean {
-            when(key) {
-                Input.Keys.ESCAPE,Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
-                Input.Keys.SPACE -> jumpRequested=true
-                Input.Keys.SHIFT_LEFT,Input.Keys.SHIFT_RIGHT -> running=true
+
+        override fun touchUp(sx: Int, sy: Int, pointer: Int, button: Int): Boolean {
+            activePointers.remove(pointer)
+            if (pointer == movePointer) {
+                movePointer = -1
+                stick.setZero()
+            }
+            if (pointer == lookPointer) lookPointer = -1
+            if (pointer == runPointer) {
+                runPointer = -1
+                running = false
+            }
+            return true
+        }
+
+        override fun keyDown(key: Int): Boolean {
+            when (key) {
+                Input.Keys.ESCAPE, Input.Keys.BACK -> { saveGame(); game.returnToMenu(); return true }
+                Input.Keys.SPACE -> jumpRequested = true
+                Input.Keys.SHIFT_LEFT, Input.Keys.SHIFT_RIGHT -> running = true
                 Input.Keys.E -> interact()
                 Input.Keys.Q -> castWard()
                 Input.Keys.F -> castPulse()
-                Input.Keys.I -> inventoryVisible=!inventoryVisible
-                Input.Keys.J -> questVisible=!questVisible
+                Input.Keys.I -> inventoryVisible = !inventoryVisible
             }
             return false
         }
-        override fun keyUp(key:Int):Boolean {
-            if(key==Input.Keys.SHIFT_LEFT || key==Input.Keys.SHIFT_RIGHT) running=false
+
+        override fun keyUp(key: Int): Boolean {
+            if (key == Input.Keys.SHIFT_LEFT || key == Input.Keys.SHIFT_RIGHT) running = false
             return false
         }
-        override fun scrolled(x:Float,y:Float):Boolean {
-            cameraDistance=(cameraDistance+y*.6f).coerceIn(4f,11f); return true
+
+        override fun scrolled(x: Float, y: Float): Boolean {
+            cameraDistance = (cameraDistance + y * .6f).coerceIn(4f, 10f)
+            return true
         }
     }
 
     override fun show() {
+        CrashLog.stage("WorldScreen.show: begin")
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-        env.set(ColorAttribute(ColorAttribute.AmbientLight,Color(.5f,.56f,.64f,1f)))
-        env.add(sun.set(1f,.92f,.78f,-.5f,-.8f,-.25f))
+        CrashLog.stage("WorldScreen: loading textures")
         terrain.loadTextures()
+        CrashLog.stage("WorldScreen: textures loaded")
         audio.startAmbient()
+        CrashLog.stage("WorldScreen: audio started")
         buildPlayer()
+        CrashLog.stage("WorldScreen: player built")
         buildVillage()
-        loadLicensedCharacterAssets()
+        CrashLog.stage("WorldScreen: village built")
+        npcSystem.totalCount // Force NPC creation on the GL thread after GDX initialization.
+        CrashLog.stage("WorldScreen: NPC roster initialized")
+        loadNatureAssets()
+        CrashLog.stage("WorldScreen: nature assets done")
         terrain.update(player)
+        CrashLog.stage("WorldScreen: terrain chunks built")
         Gdx.input.inputProcessor=input
         resize(Gdx.graphics.width,Gdx.graphics.height)
+        CrashLog.stage("WorldScreen.show: end")
     }
 
-    /** Loads only locally bundled, authorized GLB character assets. Missing files are harmless. */
-    private fun loadLicensedCharacterAssets() {
-        characterFiles.forEach { (name, path, position) ->
-            val file = Gdx.files.internal(path)
+    /** Loads a small runtime selection from the bundled CC0 world library. */
+    private fun loadNatureAssets() {
+        val specs = listOf(
+            NatureModelSpec(
+                "world/nature/ultimate-stylized/glTF_Mobile/BirchTree_1.gltf", 5.2f,
+                listOf(Vector3(-22f,0f,-10f), Vector3(-27f,0f,4f), Vector3(-18f,0f,19f),
+                    Vector3(21f,0f,-18f), Vector3(27f,0f,7f))
+            ),
+            NatureModelSpec(
+                "world/nature/ultimate-stylized/glTF_Mobile/Bush.gltf", 1.35f,
+                listOf(Vector3(-14f,0f,-16f), Vector3(-12f,0f,18f), Vector3(14f,0f,-16f),
+                    Vector3(17f,0f,15f), Vector3(24f,0f,1f), Vector3(-25f,0f,12f))
+            ),
+            NatureModelSpec(
+                "world/nature/mega-kit/glTF_Mobile/CommonTree_1.gltf", 5.4f,
+                listOf(Vector3(-34f,0f,-17f), Vector3(34f,0f,-26f), Vector3(8f,0f,34f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/cliff_large_rock.glb", 4.2f,
+                listOf(Vector3(-36f,0f,-4f), Vector3(36f,0f,4f), Vector3(0f,0f,38f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/campfire_stones.glb", .8f,
+                listOf(Vector3(-18f,0f,20f), Vector3(26f,0f,-24f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/flower_purpleA.glb", .65f,
+                listOf(Vector3(-15f,0f,-8f), Vector3(-13f,0f,13f), Vector3(14f,0f,-11f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/flower_redA.glb", .65f,
+                listOf(Vector3(19f,0f,12f), Vector3(-24f,0f,17f), Vector3(26f,0f,-13f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/crop_pumpkin.glb", .9f,
+                listOf(Vector3(8f,0f,12f), Vector3(9.5f,0f,12f), Vector3(11f,0f,12f))
+            ),
+            NatureModelSpec(
+                "world/kenney/nature/fence_simple.glb", 1.4f,
+                listOf(Vector3(10f,0f,15f), Vector3(11.5f,0f,15f), Vector3(13f,0f,15f))
+            )
+        )
+
+        specs.forEach { spec ->
+            val file = Gdx.files.internal(spec.path)
             if (!file.exists()) return@forEach
+            var loadedAsset: SceneAsset? = null
             try {
-                val asset = GLBLoader().load(file)
-                val scene = Scene(asset.scene)
-                val bounds = BoundingBox()
-                scene.modelInstance.calculateBoundingBox(bounds)
-                val modelHeight = bounds.getHeight()
-                val scale = if (modelHeight > 0.001f) 1.8f / modelHeight else 1f
-                scene.modelInstance.transform.setToScaling(scale, scale, scale)
-                scene.modelInstance.transform.setTranslation(position)
-                scene.animationController?.let { controller ->
-                    if (scene.modelInstance.animations.size > 0) {
-                        controller.setAnimation(scene.modelInstance.animations.first().id, -1)
-                    }
+                val asset = if (spec.path.endsWith(".glb", ignoreCase = true)) {
+                    GLBLoader().load(file)
+                } else {
+                    GLTFLoader().load(file)
                 }
-                animeCharacters[name] = LoadedCharacter(asset, scene)
-                notify("$name joined the valley.")
+                loadedAsset = asset
+                val firstScene = Scene(asset.scene)
+                val bounds = BoundingBox()
+                firstScene.modelInstance.calculateBoundingBox(bounds)
+                val sourceHeight = bounds.getHeight()
+                val scale = if (sourceHeight > 0.001f) spec.targetHeight / sourceHeight else 1f
+                val instances = mutableListOf<Scene>()
+                spec.positions.forEachIndexed { index, position ->
+                    val scene = if (index == 0) firstScene else Scene(asset.scene)
+                    scene.modelInstance.transform.setToScaling(scale, scale, scale)
+                    scene.modelInstance.transform.rotate(Vector3.Y, (index * 47f) % 360f)
+                    scene.modelInstance.transform.setTranslation(position)
+                    instances.add(scene)
+                }
+                natureAssets.add(LoadedNature(asset, instances))
             } catch (error: Exception) {
-                Gdx.app.error("AetherValley", "Could not load $path", error)
-                Gdx.app.log("AetherValley", "Keeping built-in NPC fallback for $name")
+                loadedAsset?.dispose()
+                Gdx.app.error("AetherValley", "Could not load nature model " + spec.path, error)
             }
         }
+        Gdx.app.log("AetherValley", "Loaded " + natureAssets.size + " nature model groups")
     }
 
     private fun makeBox(w:Float,h:Float,d:Float,c:Color):Model =
@@ -226,24 +323,49 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         builder.createSphere(s,s,s,14,14,Material(ColorAttribute.createDiffuse(c)),usage)
 
     private fun buildPlayer() {
-        val body=makeBox(.72f,1.12f,.42f,Color(.16f,.24f,.52f,1f))
-        val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
-        val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
-        val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-        val otherArm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
-        val leg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
-        val otherLeg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
-        val boots=makeBox(.3f,.2f,.38f,Color(.18f,.12f,.1f,1f))
-        val hair=makeSphere(.44f,Color(.22f,.14f,.1f,1f))
-        val belt=makeBox(.76f,.12f,.46f,Color(.55f,.36f,.16f,1f))
-        val pack=makeBox(.38f,.5f,.24f,Color(.45f,.25f,.14f,1f))
-        playerModels.addAll(listOf(body,head,cape,arm,otherArm,leg,otherLeg,boots,hair,belt,pack))
-        playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
-        playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
-        playerParts.add(ModelInstance(otherArm)); playerParts.add(ModelInstance(leg))
-        playerParts.add(ModelInstance(otherLeg)); playerParts.add(ModelInstance(boots))
-        playerParts.add(ModelInstance(hair)); playerParts.add(ModelInstance(belt))
-        playerParts.add(ModelInstance(pack))
+        // Prefer the separately licensed Rudeus GLB as the player avatar.
+        val rudeusFile = Gdx.files.internal("characters/rudeus.glb")
+        if (rudeusFile.exists()) {
+            try {
+                val asset = GLBLoader().load(rudeusFile)
+                val scene = Scene(asset.scene)
+                val bounds = BoundingBox()
+                scene.modelInstance.calculateBoundingBox(bounds)
+                val modelHeight = bounds.getHeight()
+                val scale = if (modelHeight > .001f) 1.8f / modelHeight else 1f
+                playerCharacterScale = scale
+                scene.modelInstance.transform.setToScaling(scale, scale, scale)
+                scene.modelInstance.transform.setTranslation(player)
+                playerCharacterAsset = asset
+                playerCharacterScene = scene
+                Gdx.app.log("AetherValley", "Loaded Rudeus player model")
+            } catch (error: Exception) {
+                playerCharacterAsset?.dispose()
+                playerCharacterAsset = null
+                playerCharacterScene = null
+                Gdx.app.error("AetherValley", "Could not load Rudeus player model", error)
+            }
+        }
+        if (playerCharacterScene == null) {
+            val body=makeBox(.72f,1.12f,.42f,Color(.16f,.24f,.52f,1f))
+            val head=makeSphere(.42f,Color(.8f,.66f,.52f,1f))
+            val cape=makeBox(.82f,.92f,.12f,Color(.34f,.12f,.23f,1f))
+            val arm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
+            val otherArm=makeBox(.2f,.72f,.22f,Color(.2f,.3f,.58f,1f))
+            val leg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
+            val otherLeg=makeBox(.25f,.72f,.28f,Color(.12f,.16f,.28f,1f))
+            val boots=makeBox(.3f,.2f,.38f,Color(.18f,.12f,.1f,1f))
+            val hair=makeSphere(.44f,Color(.22f,.14f,.1f,1f))
+            val belt=makeBox(.76f,.12f,.46f,Color(.55f,.36f,.16f,1f))
+            val pack=makeBox(.38f,.5f,.24f,Color(.45f,.25f,.14f,1f))
+            playerModels.addAll(listOf(body,head,cape,arm,otherArm,leg,otherLeg,boots,hair,belt,pack))
+            playerParts.add(ModelInstance(body)); playerParts.add(ModelInstance(head))
+            playerParts.add(ModelInstance(cape)); playerParts.add(ModelInstance(arm))
+            playerParts.add(ModelInstance(otherArm)); playerParts.add(ModelInstance(leg))
+            playerParts.add(ModelInstance(otherLeg)); playerParts.add(ModelInstance(boots))
+            playerParts.add(ModelInstance(hair)); playerParts.add(ModelInstance(belt))
+            playerParts.add(ModelInstance(pack))
+        }
         syncPlayer()
     }
 
@@ -330,6 +452,12 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     }
 
     private fun syncPlayer() {
+        playerCharacterScene?.let { scene ->
+            scene.modelInstance.transform.setToScaling(playerCharacterScale, playerCharacterScale, playerCharacterScale)
+            scene.modelInstance.transform.rotate(Vector3.Y, facingYaw)
+            scene.modelInstance.transform.setTranslation(player)
+            return
+        }
         if(playerParts.size<11)return
         val stride=sin(walkClock)*.22f
         playerParts[0].transform.setToTranslation(player.x,.76f+player.y,player.z)
@@ -354,9 +482,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if(stick.len2()>stickRadius*stickRadius)stick.setLength(stickRadius)
         stick.scl(1f/stickRadius)
     }
-    private fun hit(x:Float,y:Float,nx:Float,ny:Float):Boolean {
-        val dx=x-Gdx.graphics.width*nx; val dy=y-Gdx.graphics.height*ny
-        return dx*dx+dy*dy<60f*60f
+    private fun controlRadius(): Float = (minOf(Gdx.graphics.width, Gdx.graphics.height) * .075f).coerceIn(42f, 62f)
+
+    private fun controlHit(x: Float, y: Float, nx: Float, ny: Float): Boolean {
+        val dx = x - Gdx.graphics.width * nx
+        val dy = y - Gdx.graphics.height * ny
+        val radius = controlRadius() * 1.18f
+        return dx * dx + dy * dy <= radius * radius
     }
 
     private fun updateCamera(w:Int,h:Int) {
@@ -372,129 +504,126 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         camera.up.set(Vector3.Y); camera.update()
     }
 
-    private fun move(dt:Float) {
-        var f=-stick.y; var s=stick.x
-        if(Gdx.input.isKeyPressed(Input.Keys.W)||Gdx.input.isKeyPressed(Input.Keys.UP))f+=1f
-        if(Gdx.input.isKeyPressed(Input.Keys.S)||Gdx.input.isKeyPressed(Input.Keys.DOWN))f-=1f
-        if(Gdx.input.isKeyPressed(Input.Keys.D)||Gdx.input.isKeyPressed(Input.Keys.RIGHT))s+=1f
-        if(Gdx.input.isKeyPressed(Input.Keys.A)||Gdx.input.isKeyPressed(Input.Keys.LEFT))s-=1f
-        val v=Vector2(s,f); if(v.len2()>1f)v.nor()
-        if(v.len2()>.01f)walkClock+=dt*(if(running)13f else 8f) else walkClock*=.88f
-        val a=Math.toRadians(yaw.toDouble()).toFloat()
-        val speed=if(running)5.5f else 3.25f
-        val dx=(cos(a)*v.x-sin(a)*v.y)*speed*dt
-        val dz=(-sin(a)*v.x-cos(a)*v.y)*speed*dt
-        val nx=player.x+dx; val nz=player.z+dz
-        if(!terrain.blocked(nx,player.z,.42f))player.x=nx
-        if(!terrain.blocked(player.x,nz,.42f))player.z=nz
-        if(jumpRequested&&grounded){verticalSpeed=5.1f;grounded=false}
-        jumpRequested=false
-        if(!grounded){
-            verticalSpeed-=13f*dt;player.y+=verticalSpeed*dt
-            if(player.y<=0f){player.y=0f;verticalSpeed=0f;grounded=true}
+    private fun move(dt: Float) {
+        // Touch coordinates are converted to bottom-left origin in the input handler,
+        // so positive stick.y already means the player is being pushed forward/up.
+        var forward = stick.y
+        var strafe = stick.x
+        if (Gdx.input.isKeyPressed(Input.Keys.W) || Gdx.input.isKeyPressed(Input.Keys.UP)) forward += 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.S) || Gdx.input.isKeyPressed(Input.Keys.DOWN)) forward -= 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.D) || Gdx.input.isKeyPressed(Input.Keys.RIGHT)) strafe += 1f
+        if (Gdx.input.isKeyPressed(Input.Keys.A) || Gdx.input.isKeyPressed(Input.Keys.LEFT)) strafe -= 1f
+
+        val inputVector = Vector2(strafe, forward)
+        if (inputVector.len2() > 1f) inputVector.nor()
+        val moving = inputVector.len2() > .012f
+        val cameraAngle = Math.toRadians(yaw.toDouble()).toFloat()
+        val desiredX = (cos(cameraAngle) * inputVector.x - sin(cameraAngle) * inputVector.y)
+        val desiredZ = (-sin(cameraAngle) * inputVector.x - cos(cameraAngle) * inputVector.y)
+        val speed = if (running) 5.2f else 3.0f
+        val airControl = if (grounded) 1f else .58f
+        val response = (if (moving) 13f else 17f) * airControl
+        moveVelocity.x += (desiredX * speed - moveVelocity.x) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
+        moveVelocity.y += (desiredZ * speed - moveVelocity.y) * (1f - kotlin.math.exp((-response * dt).toDouble()).toFloat())
+        if (!moving && moveVelocity.len2() < .0025f) moveVelocity.setZero()
+
+        if (moving) {
+            walkClock += dt * (if (running) 13f else 8f)
+            facingYaw = Math.toDegrees(kotlin.math.atan2(desiredX.toDouble(), desiredZ.toDouble())).toFloat()
+        } else {
+            walkClock *= kotlin.math.exp((-8f * dt).toDouble()).toFloat()
         }
-        terrain.update(player);syncPlayer()
+
+        // Load nearby collision chunks before testing the proposed movement.
+        terrain.update(player)
+        jumpBuffer = if (jumpRequested) .16f else (jumpBuffer - dt).coerceAtLeast(0f)
+        coyoteTime = if (grounded) .12f else (coyoteTime - dt).coerceAtLeast(0f)
+        val nextX = player.x + moveVelocity.x * dt
+        val nextZ = player.z + moveVelocity.y * dt
+        if (!terrain.blocked(nextX, player.z, .43f)) player.x = nextX else moveVelocity.x = 0f
+        if (!terrain.blocked(player.x, nextZ, .43f)) player.z = nextZ else moveVelocity.y = 0f
+
+        if (jumpBuffer > 0f && coyoteTime > 0f) {
+            verticalSpeed = 5.35f
+            grounded = false
+            jumpBuffer = 0f
+            coyoteTime = 0f
+        }
+        jumpRequested = false
+        if (!grounded) {
+            verticalSpeed = (verticalSpeed - 14f * dt).coerceAtLeast(-22f)
+            player.y += verticalSpeed * dt
+            if (player.y <= 0f) {
+                player.y = 0f
+                verticalSpeed = 0f
+                grounded = true
+            }
+        }
+        terrain.update(player)
+        syncPlayer()
     }
 
     private fun interact() {
-        val p=Vector2(player.x,player.z)
-        val nearbyCharacter = characterFiles.firstOrNull { (name, _, position) ->
-            name in animeCharacters && p.dst2(position.x, position.z) < 10f
-        }
-        if (nearbyCharacter != null) {
-            val (name, _, _) = nearbyCharacter
-            val lines = when (name) {
-                "Rudeus Greyrat" -> listOf(
-                    "Rudeus: This valley has a strange flow of mana. I want to understand its source.",
-                    "Rudeus: The shrine may be connected to the ancient teleportation ruins.",
-                    "Rudeus: If we restore the crystals, perhaps the valley will reveal its secret."
-                )
-                "Roxy Migurdia" -> listOf(
-                    "Roxy: A good mage observes before casting. The land itself can teach you.",
-                    "Roxy: Your mana recovers slowly. Use spells with purpose, not panic.",
-                    "Roxy: The runestones carry traces of an old water-based enchantment."
-                )
-                "Sylphiette" -> listOf(
-                    "Sylphiette: The village feels peaceful, but the forest is full of surprises.",
-                    "Sylphiette: I found unusual flowers near the eastern ridge. They glow after sunset.",
-                    "Sylphiette: Please take care while exploring. The valley is larger than it looks."
-                )
-                else -> listOf(
-                    "Eris: You look like you could use some training. Keep moving and stay alert!",
-                    "Eris: There are old stones beyond the village. I wonder who built them.",
-                    "Eris: Come back when you have explored more. I want to hear about your discoveries."
-                )
-            }
-            val step = dialogueSteps[name] ?: 0
-            dialogueSpeaker = name
-            dialogueText = lines[step % lines.size]
-            dialogueSteps[name] = step + 1
+        val npcDialogue = npcSystem.talkNearest(player)
+        if (npcDialogue != null) {
+            dialogueSpeaker = npcDialogue.first
+            dialogueText = npcDialogue.second
             dialogueVisible = true
-            notify("$name is talking.")
+            notify(npcDialogue.first + " is talking.")
             noticeTime = 12f
             return
         }
-        if(p.dst2(5f,1f)<10f){
-            if(quest==0){quest=1;notify("Guide: Find six Aether Crystals and bring them to the shrine.")}
-            else if(collected.size>=6){quest=2;xp+=100;level=2;notify("Quest complete! The shrine is restored. +100 XP")}
-            else notify("Guide: "+(6-collected.size)+" crystals remain. Follow the blue glow.")
-            saveGame();return
-        }
-        if(p.dst2(-5f,0f)<9f){
-            if(herbQuest==0){herbQuest=1;notify("Herbalist: Could you find three Moonflowers around the valley?")}
-            else if(collectedFlowers.size>=3&&herbQuest==1){herbQuest=2;xp+=60;potionCount++;notify("Herbalist: Wonderful! +60 XP and a potion.")}
-            else notify("Herbalist: Moonflowers found "+collectedFlowers.size+"/3.")
-            saveGame();return
-        }
-        if(p.dst2(11f,4f)<9f){
-            if(runeQuest==0){runeQuest=1;notify("Archivist: Find three ancient runestones beyond the village.")}
-            else if(collectedRunes.size>=3&&runeQuest==1){runeQuest=2;xp+=80;mana=100f;notify("Archivist: The runes are restored. +80 XP, mana restored.")}
-            else notify("Archivist: Runestones found "+collectedRunes.size+"/3.")
-            saveGame();return
-        }
+        val p=Vector2(player.x,player.z)
         val chestIndex=chests.indices.firstOrNull{it !in openedChests && p.dst2(chests[it])<8f}
         if(chestIndex!=null){
-            openedChests.add(chestIndex);potionCount++;xp+=20
+            openedChests.add(chestIndex);potionCount++;awardExperience(20)
             notify("Hidden chest opened! +1 potion, +20 XP.")
             rebuildCrystals();saveGame();return
         }
         val flowerIndex=moonflowers.indices.firstOrNull{it !in collectedFlowers && p.dst2(moonflowers[it])<8f}
         if(flowerIndex!=null){
-            collectedFlowers.add(flowerIndex);xp+=8
-            notify("Moonflower gathered: "+collectedFlowers.size+"/3")
+            collectedFlowers.add(flowerIndex);awardExperience(8)
+            notify("Moonflower gathered · discovered "+collectedFlowers.size+"/3")
             rebuildCrystals();saveGame();return
         }
         val runeIndex=runestones.indices.firstOrNull{it !in collectedRunes && p.dst2(runestones[it])<8f}
         if(runeIndex!=null){
-            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);xp+=12
-            notify("Ancient runestone discovered: "+collectedRunes.size+"/3")
+            collectedRunes.add(runeIndex);mana=(mana+18f).coerceAtMost(100f);awardExperience(12)
+            notify("Ancient runestone discovered · "+collectedRunes.size+"/3")
             rebuildCrystals();saveGame();return
         }
         if(p.dst2(0f,-11f)<12f){
-            if(quest==1&&collected.size>=6){quest=2;xp+=100;level=2;notify("The shrine awakens. Warm light fills the valley!")}
-            else notify("The shrine is quiet. Speak to the village guide.")
-            saveGame();return
+            notify("An old shrine stands among the valley ruins. Its symbols respond faintly to mana.")
+            return
         }
         val nearest=crystals.indices.filter{it !in collected}.minByOrNull{p.dst2(crystals[it])}
         if(nearest!=null&&p.dst2(crystals[nearest])<8f){
-            collected.add(nearest);mana=(mana+12f).coerceAtMost(100f);xp+=15
+            collected.add(nearest);mana=(mana+12f).coerceAtMost(100f);awardExperience(15)
             notify("Aether Crystal collected: "+collected.size+"/6  •  +15 XP")
             rebuildCrystals();saveGame()
         }else notify("Nothing nearby. Explore the valley.")
     }
 
+    private fun castBolt() {
+        val direction = Vector3(sin(Math.toRadians(yaw.toDouble())).toFloat(), 0f, -cos(Math.toRadians(yaw.toDouble())).toFloat())
+        combat.mana = mana
+        combat.castBolt(player, direction)
+        mana = combat.mana
+        notify(combat.lastMessage)
+    }
+
     private fun castWard() {
         if(spellCooldown>0f||mana<20f){notify(if(mana<20f)"Not enough mana." else "Aether is recharging.");return}
-        mana-=20f;spellCooldown=2.4f;wardTime=1.5f;notify("Aether Ward activated • protective barrier")
+        mana-=20f;combat.mana=mana;spellCooldown=2.4f;wardTime=1.5f;notify("Aether Ward activated • protective barrier")
     }
     private fun castPulse() {
         if(spellCooldown>0f||mana<30f){notify(if(mana<30f)"Not enough mana." else "Aether is recharging.");return}
-        mana-=30f;spellCooldown=2.8f;pulseTime=.9f
+        mana-=30f;combat.mana=mana;spellCooldown=2.8f;pulseTime=.9f
         val p=Vector2(player.x,player.z);var count=0
         crystals.indices.filter{it !in collected}.forEach{i->
             if(p.dst2(crystals[i])<36f){collected.add(i);count++}
         }
-        if(count>0){xp+=count*15;mana=(mana+count*4f).coerceAtMost(100f);rebuildCrystals();saveGame()}
+        if(count>0){awardExperience(count*15);mana=(mana+count*4f).coerceAtMost(100f);rebuildCrystals();saveGame()}
         notify(if(count>0)"Aether Pulse resonated with "+count+" crystal(s)." else "Aether Pulse released. The air shimmers.")
     }
     private fun usePotion() {
@@ -503,13 +632,20 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         potionCount--;health=(health+35f).coerceAtMost(100f);notify("Restoration potion used.")
     }
     private fun notify(text:String){notice=text;noticeTime=3.5f}
+
+    /** Exploration and combat grant experience; progression never depends on quests. */
+    private fun awardExperience(amount: Int) {
+        if (amount <= 0) return
+        xp = (xp + amount).coerceAtMost(2_000_000_000)
+        while (level < 99 && xp >= level * 100) level++
+    }
     private fun saveGame(){
         LocalSave.store(SaveData(
             playerX=player.x,playerZ=player.z,mana=mana,
-            collectedSeeds=collected.size,questStage=quest,
+            collectedSeeds=collected.size,
             health=health,potions=potionCount,experience=xp,level=level,dayClock=dayClock,
             herbsCollected=collectedFlowers.size,runesCollected=collectedRunes.size,
-            herbQuestStage=herbQuest,runeQuestStage=runeQuest,
+            
             openedChests=openedChests.fold(0){mask,i->mask or (1 shl i)}
         ))
     }
@@ -517,6 +653,13 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun render(delta:Float) {
         val dt=delta.coerceIn(0f,.05f)
         move(dt)
+        combat.mana = mana
+        combat.update(dt, player)
+        mana = combat.mana
+        val newDefeats = (combat.defeated - lastCombatDefeated).coerceAtLeast(0)
+        if (newDefeats > 0) awardExperience(newDefeats * 25)
+        lastCombatDefeated = combat.defeated
+        npcSystem.update(dt, player)
         val area = when {
             abs(player.x) > 20f || abs(player.z) > 18f -> "ruins"
             player.x in -12f..12f && player.z in -13f..14f -> "village"
@@ -524,7 +667,6 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
             else -> "forest"
         }
         audio.setArea(area)
-        mana=(mana+dt*2.2f).coerceAtMost(100f)
         spellCooldown=(spellCooldown-dt).coerceAtLeast(0f)
         wardTime=(wardTime-dt).coerceAtLeast(0f)
         pulseTime=(pulseTime-dt).coerceAtLeast(0f)
@@ -532,26 +674,29 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         if (noticeTime <= 0f) dialogueVisible = false
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         if(autosave>18f){autosave=0f;saveGame()}
-        val daylight=.5f+.5f*sin(dayClock/45f)
-        val sky=Color(.035f+.25f*daylight,.06f+.34f*daylight,.12f+.42f*daylight,1f)
-        Gdx.gl.glClearColor(sky.r,sky.g,sky.b,1f)
+        environmentCycle.update(dt, dayClock)
+        val sky = environmentCycle.skyColor()
+        Gdx.gl.glClearColor(sky.r, sky.g, sky.b, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-        sun.set(.35f+.65f*daylight,.38f+.55f*daylight,.52f+.42f*daylight,-.5f,-.8f,-.25f)
         updateCamera(Gdx.graphics.width,Gdx.graphics.height)
         models.begin(camera)
         terrain.render(models,env)
-        animeCharacters.values.forEach { character ->
-            character.scene.animationController?.update(dt)
-            models.render(character.scene, env)
-        }
         props.forEach{models.render(it,env)}
+        natureAssets.forEach { group -> group.instances.forEach { models.render(it, env) } }
         playerParts.forEach{models.render(it,env)}
+        playerCharacterScene?.let { scene ->
+            scene.animationController?.update(dt)
+            models.render(scene, env)
+        }
+        npcSystem.render(models, env)
+        combat.render(models, env)
         models.end()
         drawHud()
     }
 
     private fun drawHud() {
         val daylight=.5f+.5f*sin(dayClock/45f)
+        val weather = environmentCycle.weatherLabel()
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glEnable(GL20.GL_BLEND)
@@ -560,11 +705,21 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.color=Color(.025f,.045f,.075f,.82f);shapes.rect(12f,h-76f,260f,62f)
         shapes.color=Color(.18f,.72f,.48f,1f);shapes.rect(24f,h-42f,150f*health/100f,7f)
-        shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*mana/100f,7f)
-        shapes.color=Color(.025f,.045f,.075f,.7f);shapes.circle(w*.14f,h*.18f,stickRadius+12f)
-        shapes.color=Color(.38f,.66f,.76f,.82f);shapes.circle(w*.14f+stick.x*stickRadius,h*.18f+stick.y*stickRadius,26f)
-        action(w*.87f,h*.18f);action(w*.87f,h*.39f);action(w*.87f,h*.60f)
-        action(w*.87f,h*.81f);action(w*.72f,h*.81f);action(w*.57f,h*.81f)
+        shapes.color=Color(.12f,.58f,.9f,1f);shapes.rect(24f,h-59f,150f*combat.mana/100f,7f)
+        stickRadius = (minOf(w, h) * .12f).coerceIn(66f, 104f)
+        val stickX = w * .145f
+        val stickY = h * .19f
+        shapes.color = Color(.025f,.045f,.075f,.48f); shapes.circle(stickX, stickY, stickRadius + 15f)
+        shapes.color = Color(.16f,.31f,.39f,.72f); shapes.circle(stickX, stickY, stickRadius)
+        shapes.color = Color(.42f,.78f,.88f,.95f)
+        shapes.circle(stickX + stick.x * stickRadius, stickY + stick.y * stickRadius, stickRadius * .38f)
+        val cr = controlRadius()
+        action(w*.91f,h*.17f,cr,"JUMP")
+        action(w*.77f,h*.17f,cr,"RUN")
+        action(w*.63f,h*.17f,cr,"TALK")
+        action(w*.91f,h*.37f,cr,"WARD")
+        action(w*.77f,h*.37f,cr,"BOLT")
+        action(w*.63f,h*.37f,cr,"POTION")
         if(wardTime>0f){shapes.color=Color(.2f,.75f,1f,.3f);shapes.circle(w*.5f,h*.5f,60f+(1.5f-wardTime)*50f)}
         if(pulseTime>0f){shapes.color=Color(.25f,.85f,1f,.35f);shapes.circle(w*.5f,h*.5f,(1f-pulseTime)*180f+20f)}
         if(inventoryVisible){
@@ -591,21 +746,16 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         shapes.end()
         hud.projectionMatrix.setToOrtho2D(0f,0f,w,h);hud.begin()
         font.color=Color.WHITE;font.data.setScale(1f)
-        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+if(daylight>.5f)"DAY" else "NIGHT",24f,h-20f)
+        font.draw(hud,"LV "+level+"   AETHER VALLEY   •   "+(if(daylight>.5f)"DAY" else "NIGHT")+"   •   "+weather,24f,h-20f)
         font.data.setScale(.78f);font.draw(hud,"HP",24f,h-32f);font.draw(hud,"MP",24f,h-49f)
-        font.draw(hud,"CRYSTALS "+collected.size+"/6",24f,h-68f)
-        font.draw(hud,"JUMP",w*.84f,h*.18f+5f);font.draw(hud,"RUN",w*.85f,h*.39f+5f)
-        font.draw(hud,"TALK",w*.84f,h*.60f+5f);font.draw(hud,"WARD",w*.84f,h*.81f+5f)
-        font.draw(hud,"PULSE",w*.69f,h*.81f+5f);font.draw(hud,"POTION",w*.54f,h*.81f+5f)
-        font.draw(hud,"QUEST",w*.93f,h*.94f);font.draw(hud,"BAG",w*.82f,h*.94f);font.draw(hud,"MAP",w*.70f,h*.94f)
-        if(questVisible){
-            font.color=Color(.95f,.88f,.68f,1f)
-            font.draw(hud,"QUEST • "+if(quest==2)"SHRINE RESTORED" else if(quest==1)"Find six Aether Crystals" else "Speak to the village guide",24f,h-96f)
-            font.color=Color.WHITE
-            font.draw(hud,if(quest==2)"The valley is at peace." else "Guide: beside the village houses",24f,h-116f)
-            font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.68f)
-            font.draw(hud,"SIDE • Moonflowers "+collectedFlowers.size+"/3  |  Runes "+collectedRunes.size+"/3",24f,h-136f)
-        }
+        font.data.setScale(.7f); font.draw(hud,"WISPS "+combat.defeated+" defeated",24f,h-84f)
+        font.draw(hud,"NPCs "+npcSystem.totalCount,24f,h-99f)
+        font.draw(hud,"AETHER "+collected.size+"/6",24f,h-68f)
+        font.data.setScale(.72f)
+        font.draw(hud,"BAG",w*.79f,h*.94f);font.draw(hud,"MAP",w*.67f,h*.94f)
+        font.color=Color(.72f,.88f,.78f,1f);font.data.setScale(.68f)
+        font.draw(hud,"FREE EXPLORATION · MOONFLOWERS "+collectedFlowers.size+"/3 · RUNESTONES "+collectedRunes.size+"/3",24f,h-116f)
+        font.color=Color.WHITE
         if(inventoryVisible){
             font.color=Color(.95f,.91f,.78f,1f);font.data.setScale(1.05f)
             font.draw(hud,"ADVENTURER'S SATCHEL",w*.35f,h*.67f)
@@ -634,11 +784,24 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
         }
         if(noticeTime>0f){font.color=Color(.98f,.92f,.72f,1f);font.data.setScale(.95f);font.draw(hud,notice,w*.28f,h*.16f)}
         font.color=Color(.78f,.83f,.9f,1f);font.data.setScale(.72f)
-        font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  J: quest  •  BACK: menu",18f,18f)
+        font.draw(hud,"E: interact  Q: ward  F: pulse  I: inventory  M: map  •  BACK: menu",18f,18f)
         hud.end()
         Gdx.gl.glDisable(GL20.GL_BLEND)
     }
-    private fun action(x:Float,y:Float){shapes.color=Color(.12f,.25f,.34f,.86f);shapes.circle(x,y,46f)}
+    private fun action(x: Float, y: Float, radius: Float, label: String) {
+        shapes.color = Color(.035f,.09f,.14f,.78f)
+        shapes.circle(x, y, radius + 5f)
+        shapes.color = when (label) {
+            "JUMP" -> Color(.18f,.48f,.62f,.94f)
+            "RUN" -> Color(.22f,.38f,.55f,.94f)
+            "TALK" -> Color(.32f,.43f,.34f,.94f)
+            "WARD" -> Color(.16f,.39f,.66f,.94f)
+            "BOLT" -> Color(.24f,.31f,.66f,.94f)
+            else -> Color(.52f,.31f,.22f,.94f)
+        }
+        shapes.circle(x, y, radius)
+    }
+
     override fun resize(width:Int,height:Int)=updateCamera(width,height)
     override fun pause(){saveGame()}
     override fun resume(){Gdx.input.inputProcessor=input}
@@ -646,8 +809,10 @@ internal class WorldScreen(private val game: MushokuGame) : ScreenAdapter() {
     override fun dispose(){
         if(disposed)return
         disposed=true;saveGame();audio.dispose();models.dispose();hud.dispose();shapes.dispose();font.dispose()
-        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose()
-        animeCharacters.values.forEach { it.asset.dispose() }; animeCharacters.clear()
+        playerModels.forEach{it.dispose()};propsModels.forEach{it.dispose()};terrain.dispose();combat.dispose()
+        playerCharacterAsset?.dispose(); playerCharacterAsset = null; playerCharacterScene = null
+        npcSystem.dispose()
+        natureAssets.forEach { it.asset.dispose() }; natureAssets.clear()
     }
 }
 
