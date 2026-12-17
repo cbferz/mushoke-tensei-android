@@ -112,3 +112,8 @@ Files / symbols:
 - See docs/ARCHITECTURE.md, docs/CONTROLS.md and BUILD.md for the module map and test commands.
 Validation:
 - Local JVM checks and offscreen ES 3 renders on Mesa. Match the GitHub Actions run to its specific head SHA when validating an APK.
+
+[2026-12-17 | ChatGPT | rewrite/aether-valley 1.1]
+- Added Grimoire, Battle, Book, Guild, Effects, additional poses, touch controls and optional v3 fields. Keep numeric spell, school and teacher IDs stable. See docs/GRIMOIRE.md.
+- Verified 1,053 JVM assertions, ES 3.2 Mesa renders of all 84 spells at two detail levels and 54,000 simulation steps with periodic save/reload. Android device checks remain separate.
+- CI builds standard debug and a parallel .grimoire APK. Compare signer certificates before attempting an in-place debug update. Parallel installs have separate saves.

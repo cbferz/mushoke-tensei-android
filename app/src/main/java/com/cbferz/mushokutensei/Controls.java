@@ -6,10 +6,11 @@ import static com.cbferz.mushokutensei.Math3.*;
 
 /** Each contact owns a role until release. A button can never steal a camera drag. */
 final class Controls {
-    private int stick=-1,run=-1,look=-1,pinch=-1;
+    private int stick=-1,run=-1,look=-1,pinch=-1,magic=-1;
     private float oldX,oldY,span;
-    void release(Game g){stick=run=look=pinch=-1;g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
+    void release(Game g){stick=run=look=pinch=magic=-1;g.battle.holding=false;g.battle.hold=0;g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
     void up(Game g,int id){
+        if(id==magic){magic=-1;g.battle.holding=false;g.battle.hold=0;}
         if(id==run){run=-1;g.sprint=false;}
         if(id==stick){stick=-1;g.autoRun=false;g.stickX=g.stickY=0;}
         if(id==look){look=pinch=-1;}
@@ -44,7 +45,28 @@ final class Controls {
             return g;
         }
         Game.Screen prev=g.screen;
+        Battle b=g.battle;
+        if(g.screen==BOOK){
+            if(action>=Book.PAIR_ID){int pair=action-Book.PAIR_ID;b.prepare(pair/4,pair%4);}
+            else if(action>=Book.STYLE_ID){b.style=action-Book.STYLE_ID;g.dirty=true;g.show(PLAY);g.note(Battle.STYLES[b.style]);}
+            else if(action>=Book.SLOT_ID)b.equip(action-Book.SLOT_ID);
+            else if(action>=Book.SPELL_ID)b.cursor=b.page*7+action-Book.SPELL_ID;
+            else if(action>=Book.SCHOOL_ID){b.page=action-Book.SCHOOL_ID;b.cursor=b.page*7;}
+            else if(action==Book.GUIDE)Guild.locate(g,b.page);
+            else if(action==Book.NEXT){b.page=b.page<6?6:0;b.cursor=b.page*7;}
+            else if(action==Book.STYLE_TAB||action==Book.MAGIC_TAB||action==Book.MIX_TAB){
+                b.swords=action==Book.STYLE_TAB;b.mixes=action==Book.MIX_TAB;
+            }
+            else if(action==BACK)g.back();
+            ui.count=0;return g;
+        }
+        if(action>=Book.QUICK&&action<Book.QUICK+4){b.switchSlot(action-Book.QUICK);return g;}
         switch(action){
+            case Book.OPEN:b.open();break;
+            case Book.TRAIN:Guild.talk(g,false);break;
+            case Book.TEAM:Guild.talk(g,true);break;
+            case Game.CAST:
+                magic=id;g.action(Game.CAST);b.holding=true;b.hold=0;break;
             case START:g.show(PLAY);g.dirty=true;break;
             case PAUSE_GAME:g.show(PAUSE);break;
             case BACK:g.back();break;
@@ -61,9 +83,9 @@ final class Controls {
             case QUALITY:g.detail=!g.detail;g.dirty=true;break;
             case FPS:g.fast=!g.fast;g.dirty=true;break;
             case MAP_MARK:
-                float a=(x-ui.mapX)/ui.mapK,b=(y-ui.mapY)/ui.mapK;
-                if(g.world.blocked(a,b,.32f)){g.note("Выбери доступное место");break;}
-                g.wx=a;g.wz=b;g.waypoint=true;g.dirty=true;g.show(PLAY);break;
+                float a=(x-ui.mapX)/ui.mapK,mz=(y-ui.mapY)/ui.mapK;
+                if(g.world.blocked(a,mz,.32f)){g.note("Выбери доступное место");break;}
+                g.wx=a;g.wz=mz;g.waypoint=true;g.dirty=true;g.show(PLAY);break;
             case UNMARK:g.waypoint=false;g.dirty=true;break;
             case SPRINT:run=id;g.sprint=true;break;
             default:g.action(action);

@@ -86,6 +86,12 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
                 case KeyEvent.KEYCODE_SPACE:action=Game.JUMP;break;
                 case KeyEvent.KEYCODE_E:action=Game.TAKE;break;
                 case KeyEvent.KEYCODE_F:action=Game.CAST;break;
+                case KeyEvent.KEYCODE_R:action=Game.ROLL;break;
+                case KeyEvent.KEYCODE_X:action=Game.MELEE;break;
+                case KeyEvent.KEYCODE_B:
+                    if(down){input.release(game);game.battle.open();hud.ui.count=0;}return true;
+                case KeyEvent.KEYCODE_1:case KeyEvent.KEYCODE_2:case KeyEvent.KEYCODE_3:case KeyEvent.KEYCODE_4:
+                    if(down)game.battle.switchSlot(key-KeyEvent.KEYCODE_1);return true;
                 case KeyEvent.KEYCODE_Q:action=Game.WARD;break;
                 default:return super.dispatchKeyEvent(event);
             }

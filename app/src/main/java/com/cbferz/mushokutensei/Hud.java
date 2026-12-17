@@ -71,6 +71,7 @@ abstract class Hud {
         w=width;mid=w/2;count=0;
         switch(g.screen){
             case TITLE:title(g);break;
+            case BOOK:Book.draw(this,g);break;
             case PLAY:controls(g);break;
             case BAG:bag(g);break;
             case MAP:map(g);break;
@@ -90,16 +91,17 @@ abstract class Hud {
                 option("Частота кадров",g.fast?"60 кадров/с":"30 кадров/с",FPS,477);break;
             case HELP:
                 panel("Управление",900,552);
-                String[] a={"Левый стик","Справа","Бег","Искра","Щит","Ладонь","Карта"};
-                String[] b={"Двигайся в направлении камеры","Веди пальцем для обзора, двумя меняй масштаб",
-                    "Веди стик до края или удерживай стрелку","Атакуй ближайшую цель перед собой",
-                    "Блокируй удар при красном кольце","Говори, собирай ресурсы и отдыхай у огня","Нажми на нужную точку, чтобы поставить метку"};
-                for(int i=0;i<a.length;i++){text(a[i],mid-392,234+52*i,22,GOLD);text(b[i],mid-197,234+52*i,22,PAPER);}
+                String[] a={"Движение","Обзор","Гримуар","Ячейки I–IV","Магия","Клинок","Уклонение","Ладонь"};
+                String[] b={"Стик слева. Для бега отведи его до края","Веди пальцем, двумя меняй масштаб",
+                    "Книга вверху. Выбери чары и ячейку","Касайся ячеек внизу, чтобы менять чары",
+                    "Нажми для атаки. Удерживай для усиления","Значок меча. Стиль выбирается в книге",
+                    "Бирюзовая стрелка над атакой — перекат","Говори, учись, собирай ресурсы и отдыхай"};
+                for(int i=0;i<a.length;i++){text(a[i],mid-392,229+48*i,22,GOLD);text(b[i],mid-197,229+48*i,22,PAPER);}
                 break;
         }
         if(g.hintTime>0){
             float len=measure(g.hint,22)+60;
-            float cy=g.screen==PLAY?544:648;
+            float cy=g.screen==PLAY?267:648;
             rect(mid-len/2,cy-27,len,55,18,DARK);center(g.hint,mid,cy,22,GOLD);
         }
     }
@@ -114,12 +116,12 @@ abstract class Hud {
         for(int s:Actors.SIDES){line(x+s*37,119,x+s*128,119,1,HALO);diamond(x+s*133,119,4,GOLD);}
         line(x,67,x,99,2,GOLD);line(x,138,x,167,2,GOLD);
         label("Долина Эфира",x,222,65,PAPER,1,true);
-        center("Х  Р  О  Н  И  К  И      В  Е  Т  Р  А",x,282,18,GOLD);
+        center("Г  Р  И  М  У  А  Р      С  Т  И  Х  И  Й",x,282,18,GOLD);
         btn(START,g.started?"Продолжить":"Войти в долину",x,383,374,true);
         if(g.started)btn(NEW,"Новая игра",x,460,374,false);
         btn(SETTINGS_BTN,"Настройки",x,g.started?537:460,374,false);
         btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
-        text("AETHER VALLEY     /     1.0",42,685,16,DIM);
+        text("AETHER VALLEY     /     1.1",42,685,16,DIM);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);
@@ -156,22 +158,22 @@ abstract class Hud {
         for(Fox f:g.foxes){float d=len(f.x-g.x,f.z-g.z);if(f.hp>0&&d<nearest){focus=f;nearest=d;}}
         if(focus!=null){
             rect(mid-124,163,248,58,18,GLASS);
-            center(focus.wind>0?"Удар! Подними щит":"Лиса тумана",mid,181,20,focus.wind>0?RED:PAPER);
-            bar(mid-96,199,192,focus.hp/70,RED);
+            center(focus.ritual>0?"Выйди из круга!":focus.wind>0?"Удар! Подними щит":Battle.FOES[focus.species],mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
+            bar(mid-96,199,192,focus.hp/focus.maxHp(),RED);
         }
         circle(154,552,94,0,0x4c0f2335);circle(154,552,94,2,0x99ffe7b0);circle(154,552,70,1,0x77ffe7b0);
         float sx=154+g.stickX*68,sy=552-g.stickY*68;
         circle(sx,sy,38,0,0xab1b3444);circle(sx,sy,38,2,PAPER);diamond(sx,sy,13,GOLD);
         orb(SPRINT,9,154,375,38,g.sprint||g.pace>1.1f?SEA:GOLD,true);
         orb(DRINK,5,302,621,35,RED,g.health<100&&g.potions>0);circle(330,648,17,0,DARK);center(""+g.potions,330,648,17,PAPER);
-        orb(CAST,1,w-122,565,66,GOLD,g.castCd<=0&&g.mana>=12);
+        Book.toolbar(this,g);
         orb(WARD,2,w-271,609,46,SEA,g.wardCd<=0&&g.mana>=25);
         if(g.wardCd>0){circle(w-241,579,19,0,DARK);center(""+(int)Math.ceil(g.wardCd),w-241,579,19,SEA);}
         orb(JUMP,3,w-77,411,43,PAPER,true);
         if(g.focus!=null){
             String action=g.focus.name();float tw=measure(action,21)+99;
-            rect(w-203-tw,423,tw,66,33,DARK);icon(4,w-165-tw,455,1,GOLD);
-            center(action,w-179-tw/2,455,21,PAPER);zone(TAKE,w-203-tw/2,455,tw/2,40);
+            rect(w-40-tw,262,tw,66,33,DARK);icon(4,w-2-tw,294,1,GOLD);
+            center(action,w-16-tw/2,294,21,PAPER);zone(TAKE,w-40-tw/2,294,tw/2,35);
         }
     }
     void bag(Game g){
@@ -192,10 +194,16 @@ abstract class Hud {
         Site site=g.talking;boolean camp=site.type==CAMP,trade=!camp&&site.id==1;
         rect(mid-435,316,870,291,21,DARK);line(mid-401,318,mid+401,318,2,HALO);
         label(site.name(),mid-382,373,38,GOLD,0,true);close(mid+371,370);
-        String line=camp?"У огня можно восстановить здоровье и ману. Отдохнуть до утра?":LINES[site.id];
+        boolean mentor=!camp&&site.id>=6;
+        String line=camp?"У огня можно восстановить здоровье и ману. Отдохнуть до утра?":mentor?Guild.NOTES[site.id-6]:LINES[site.id];
+        if(!camp&&!trade)text(Guild.ROLES[site.id],mid-138,374,21,SEA);
         int cut=line.length();while(cut>0&&measure(line.substring(0,cut),23)>755)cut=line.lastIndexOf(' ',cut-1);
         if(cut>0){text(line.substring(0,cut),mid-382,430,23,PAPER);if(cut<line.length())text(line.substring(cut+1),mid-382,463,23,PAPER);}
-        if(trade){
+        if(mentor){
+            boolean learned=(g.battle.lessonMask&(1<<(site.id-6)))!=0;
+            btn(Book.TRAIN,learned?"Открыть школу":"Обучение  +5",mid-191,536,353,true);
+            btn(Book.TEAM,g.battle.ally==site.id?"Попрощаться":"Взять в отряд",mid+191,536,361,false);
+        }else if(trade){
             text(g.gold+" монет  ·  "+g.gems+" крист.",mid+55,374,21,SEA);
             btn(BUY,"Зелье за 12 монет",mid-191,536,353,false);btn(SELL,"Продать кристалл за 8",mid+191,536,361,false);
         }else btn(camp?REST:BACK,camp?"Отдохнуть":"До встречи",mid,536,334,true);
@@ -211,24 +219,25 @@ abstract class Hud {
         for(float[] h:HOUSES)rect(x+(h[0]-2)*k,y+(h[1]-1.7f)*k,4*k,3.4f*k,3,0xffe6ab72);
         for(Site p:g.world.sites)if(!g.gone(p)){
             float a=x+p.x*k,b=y+p.z*k;
-            if(p.type==PERSON)circle(a,b,5,0,PAPER);
+            if(p.type==PERSON){if(p.id>=6)diamond(a,b,7,0xff000000|Grimoire.COLOR[p.id-6]);else circle(a,b,5,0,PAPER);}
             if(p.type==Valley.STONE)diamond(a,b,10,SEA);
             if(p.type==CAMP)diamond(a,b,7,GOLD);
         }
         for(Fox f:g.foxes)if(f.hp>0)circle(x+f.x*k,y+f.z*k,5,0,RED);
         float px=x+k*g.x,py=y+k*g.z;
         circle(px,py,11,0,INK);circle(px,py,7,0,SEA);line(px,py,px+sin(g.yaw)*18,py-cos(g.yaw)*18,4,SEA);
+        if(g.battle.marked)diamond(x+g.battle.anchorX*k,y+g.battle.anchorZ*k,11,0xffc299f5);
         if(g.waypoint)diamond(x+g.wx*k,y+g.wz*k,13,0xffffffff);
         zone(MAP_MARK,x,y,k*50,k*50);
         float left=mid+105;
         label("Ориентиры",left,218,30,GOLD,0,true);
-        String[] names={"Герой","Жители","Лисы тумана","Костры","Камни ветра"};
+        String[] names={"Герой","Жители","Противники","Костры","Камни ветра"};
         int[] colors={SEA,PAPER,RED,GOLD,SEA};
         for(int i=0;i<5;i++){
             if(i<3)circle(left+8,273+i*42,6,0,colors[i]);else diamond(left+8,273+i*42,8,colors[i]);
             text(names[i],left+38,273+i*42,23,PAPER);
         }
-        text("Коснись карты, чтобы",left,506,21,DIM);text("отметить место",left,535,21,DIM);
+        diamond(left+8,483,7,0xffc694f8);text("Наставники школ",left+38,483,23,PAPER);text("Касание ставит метку",left,537,21,DIM);
         if(g.waypoint)btn(UNMARK,"Убрать метку",left+149,598,298,false);
     }
 }

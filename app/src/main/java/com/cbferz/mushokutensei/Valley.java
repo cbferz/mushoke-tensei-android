@@ -27,9 +27,9 @@ final class Valley {
     static final class Site {
         final int type,id,bit;
         final float homeX,homeZ;
-        float x,z,heading,walk;
+        float x,z,heading,walk,gesture,phase;boolean greeted;
         Site(int t,int i,int b,float a,float c){type=t;id=i;bit=b;x=homeX=a;z=homeZ=c;}
-        String name(){return type==PERSON?NAMES[id]:LABEL[type];}
+        String name(){return type==PERSON?(id<6?NAMES[id]:Guild.NAMES[id-6]):LABEL[type];}
     }
     static final class Block {
         final float x,z,w,d,h;
@@ -95,6 +95,7 @@ final class Valley {
             for(float[] den:DENS)if(len(den[0]-x,den[1]-z)<1.9f){ok=false;break;}
             if(ok)tree(x,z,.58f+r.nextFloat()*.7f,x<-20||z<-34?2:r.nextInt(3));
         }
+        Guild.populate(this);
     }
     void tree(float x,float z,float size,int type){
         trees.add(new float[]{x,z,size,type});block(x,z,.32f*size,.32f*size,4*size);

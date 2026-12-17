@@ -5,11 +5,12 @@ import static com.cbferz.mushokutensei.Valley.*;
 
 /** Fixed-step simulation. Mutations from the activity and GL thread use the same lock. */
 final class Game {
-    enum Screen { TITLE, PLAY, PAUSE, BAG, MAP, DIALOG, SETTINGS, HELP, RESET }
-    static final int CAST=1, WARD=2, JUMP=3, TAKE=4, DRINK=5, BREW=6, UPGRADE=7, BUY=8, SELL=9, REST=10;
+    enum Screen { TITLE, PLAY, PAUSE, BAG, MAP, DIALOG, SETTINGS, HELP, RESET, BOOK }
+    static final int CAST=1, WARD=2, JUMP=3, TAKE=4, DRINK=5, BREW=6, UPGRADE=7, BUY=8, SELL=9, REST=10, ROLL=11, MELEE=12;
     static final String[] WEATHER={"Ясно","Туман","Дождь","Облачно"};
     static final float STEP=1/60f;
     final Valley world=new Valley();
+    final Battle battle=new Battle(this);
     Screen screen=Screen.TITLE, origin=Screen.TITLE;
     boolean started,sprint,autoRun,sound=true,detail=true,fast,dirty,waypoint;
     float x,z=13,y,dy,yaw,pitch=.17f,zoom=5.1f,facing=PI,stickX,stickY;
@@ -21,18 +22,23 @@ final class Game {
     Site focus,talking;
     static final class Fox {
         final float homeX,homeZ;
-        float x,z,angle,hp=70,wait,wind,hurt,speed;
+        float x,z,angle,hp=70,wait,wind,hurt,speed,wet,freeze,slow,burn,kx,kz;
+        int species;boolean linked;float ritual,aimX,aimZ;
+        void resetStatus(){ritual=wet=freeze=slow=burn=kx=kz=0;}
+        float maxHp(){return 70+species*24;}
         Fox(float[] p){x=homeX=p[0];z=homeZ=p[1];}
     }
-    static final class Bolt {float x,y,z,vx,vy,vz,life;Fox target;}
+    static final class Bolt {float x,y,z,vx,vy,vz,life,power,speed;Fox target;Grimoire.Spell spell;}
     static final class Spark {float x,y,z,vx,vy,vz,life;int color;}
     final Fox[] foxes=new Fox[DENS.length];
-    final Bolt[] bolts=new Bolt[6];
+    final Bolt[] bolts=new Bolt[16];
     final Spark[] sparks=new Spark[100];
     final float[][] crates={{-3.5f,-10.7f,0,0},{-3.5f,-13.1f,0,0},{6,-18,0,0},{-6,9,0,0}};
     int particle;
     Game(){
-        for(int i=0;i<foxes.length;i++)foxes[i]=new Fox(DENS[i]);
+        for(int i=0;i<foxes.length;i++){
+            Fox f=foxes[i]=new Fox(DENS[i]);f.species=i%4;f.hp=f.maxHp();
+        }
         for(int i=0;i<bolts.length;i++)bolts[i]=new Bolt();
         for(int i=0;i<sparks.length;i++)sparks[i]=new Spark();
         y=ground(x,z);updateFocus();
@@ -41,7 +47,7 @@ final class Game {
     int damage(){return 26+power*7+level()*2;}
     void show(Screen s){
         if(s==Screen.HELP||s==Screen.SETTINGS)origin=screen;
-        screen=s;stickX=stickY=0;sprint=autoRun=false;hintTime=0;
+        battle.holding=false;battle.hold=0;screen=s;stickX=stickY=0;sprint=autoRun=false;hintTime=0;
         if(s==Screen.PLAY){started=true;updateFocus();}
         else if(started)dirty=true;
     }
@@ -58,11 +64,14 @@ final class Game {
     void reward(int n){int old=level();xp+=n;if(level()!=old){health=mana=100;note("Новый уровень  ·  "+level());sfx=3;}dirty=true;}
     boolean gone(Site p){return p.bit>=0&&(taken&(1L<<p.bit))!=0;}
     void updateFocus(){
-        float best=2.45f;focus=null;
+        float best=2.45f;focus=null;Site partner=null;
         for(int i=0;i<world.sites.size();i++){
             Site p=world.sites.get(i);if(gone(p))continue;
-            float d=len(p.x-x,p.z-z);if(d<best){best=d;focus=p;}
+            float d=len(p.x-x,p.z-z);
+            if(p.type==PERSON&&p.id==battle.ally){if(d<=2.45f)partner=p;continue;}
+            if(d<best){best=d;focus=p;}
         }
+        if(focus==null)focus=partner;
     }
     void interact(){
         Site p=focus;if(p==null)return;
@@ -84,7 +93,7 @@ final class Game {
     void action(int a){
         if(screen==Screen.DIALOG && talking!=null){
             if(talking.type==CAMP&&a==REST){
-                health=mana=100;day=7.5f;show(Screen.PLAY);note("Силы восстановлены");dirty=true;
+                health=mana=battle.stamina=100;battle.scorch=battle.chill=battle.poison=0;day=7.5f;show(Screen.PLAY);note("Силы восстановлены");dirty=true;
             }else if(talking.type==PERSON&&talking.id==1){
                 if(a==BUY){if(gold<12){note("Нужно 12 монет");return;}gold-=12;potions++;note("Куплено зелье");}
                 if(a==SELL){if(gems==0){note("Нет кристаллов");return;}gems--;gold+=8;note("Золото  +8");}
@@ -98,31 +107,17 @@ final class Game {
         }
         if(a==DRINK&&(screen==Screen.BAG||screen==Screen.PLAY)){
             if(potions==0||health>=100){note(potions==0?"Зелья закончились":"Здоровье полное");return;}
-            potions--;health=Math.min(100,health+45);sfx=3;note("Зелье исцеления");dirty=true;return;
+            potions--;battle.drink=.72f;health=Math.min(100,health+45);sfx=3;note("Зелье исцеления");dirty=true;return;
         }
         if(screen!=Screen.PLAY)return;
         switch(a){
-            case JUMP:if(y<=ground(x,z)+.02f&&dy<=0)dy=6.1f;break;
+            case JUMP:if(y<=ground(x,z)+.02f&&dy<=0&&battle.roll<=0)dy=battle.haste>0?8.2f:6.1f;break;
             case TAKE:interact();break;
             case WARD:if(wardCd<=0&&mana>=25){mana-=25;ward=4;wardCd=9;burst(x,y+1,z,0x68f7ff);sfx=2;}
                 else if(mana<25)note("Нужно 25 маны");break;
-            case CAST:
-                if(castCd>0)return;
-                if(mana<12){note("Нужно 12 маны");return;}
-                for(Bolt b:bolts)if(b.life<=0){
-                    b.target=null;float best=16;
-                    for(Fox f:foxes)if(f.hp>0){
-                        float d=len(f.x-x,f.z-z);
-                        if(d<best&&((f.x-x)*sin(yaw)-(f.z-z)*cos(yaw)>.2f*d||d<4)){
-                            best=d;b.target=f;
-                        }
-                    }
-                    facing=b.target==null?PI-yaw:(float)Math.atan2(b.target.x-x,b.target.z-z);
-                    b.x=x;b.y=y+1.1f;b.z=z;b.vx=sin(facing)*18;b.vz=cos(facing)*18;b.vy=0;b.life=1.05f;
-                    mana-=12;cast=.45f;castCd=.58f;sfx=1;
-                    for(float[] p:crates)if(len(p[0]-x,p[1]-z)<3){p[2]=6*(p[0]-x);p[3]=6*(p[1]-z);}
-                    break;
-                }
+            case CAST:battle.cast(1);break;
+            case ROLL:battle.dodge();break;
+            case MELEE:battle.strike();break;
         }
     }
     void burst(float a,float b,float c,int color){
@@ -141,34 +136,23 @@ final class Game {
         float dt=STEP;time+=dt;day=(day+dt/30)%24;weatherTimer-=dt;
         if(weatherTimer<=0){weather=(weather+1)%WEATHER.length;weatherTimer=weather==2?50:90;}
         ward-=dt;wardCd-=dt;castCd-=dt;hit-=dt;cast-=dt;reach-=dt;landed-=dt;
-        mana=Math.min(100,mana+dt*5);
+        battle.tick(dt);
+        mana=Math.min(100,mana+dt*(battle.surge>0?13:5));
         boolean running=sprint||autoRun;
-        float speed=(running?6:3.3f),vx=stickX*cos(yaw)+stickY*sin(yaw),vz=stickX*sin(yaw)-stickY*cos(yaw);
+        float speed=(running?6:3.3f)*(battle.haste>0?1.52f:1)*(battle.chill>0?.48f:1);
+        if(battle.roll>0)speed=0;
+        float vx=stickX*cos(yaw)+stickY*sin(yaw),vz=stickX*sin(yaw)-stickY*cos(yaw);
         float nx=x+vx*speed*dt,nz=z+vz*speed*dt;
         if(!world.blocked(nx,z,.32f))x=nx;
         if(!world.blocked(x,nz,.32f))z=nz;
         stepCrates(dt);
         float movement=len(vx,vz);
-        if(movement>.02f&&cast<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
+        if(movement>.02f&&cast<=0&&battle.roll<=0&&battle.slash<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
         pace+=(movement*(running?1.35f:1)-pace)*.17f;stride+=movement*speed*dt*(running?2.45f:3.25f);
         dy-=dt*16;y+=dy*dt;float floor=ground(x,z);
         if(y<=floor){if(dy<-3)landed=.23f;y=floor;dy=0;}
         if(waypoint&&len(wx-x,wz-z)<2){waypoint=false;note("Отметка достигнута");}
-        for(int i=0;i<world.sites.size();i++){
-            Site p=world.sites.get(i);
-            if(p.type!=PERSON)continue;
-            float phase=time*.34f+p.id;
-            if(len(x-p.x,z-p.z)<2.6f){p.heading=turn(p.heading,(float)Math.atan2(x-p.x,z-p.z),.075f);p.walk=0;}
-            else if(p.id!=1&&day>6&&day<22){
-                float a=p.homeX+1.35f*sin(phase),b=p.homeZ+.82f*cos(phase);
-                float dist=len(a-p.x,b-p.z);
-                p.walk=Math.min(1,dist*50);
-                if(dist>.002f&&!world.blocked(a,b,.24f)){
-                    p.heading=turn(p.heading,(float)Math.atan2(a-p.x,b-p.z),.09f);
-                    p.x+=(a-p.x)*Math.min(1,.018f/dist);p.z+=(b-p.z)*Math.min(1,.018f/dist);
-                }
-            }else p.walk=0;
-        }
+        Guild.update(this,dt);
         updateFocus();fight(dt);
         for(Spark p:sparks)if(p.life>0){
             p.life-=dt;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;p.vy-=dt*6;
@@ -188,49 +172,45 @@ final class Game {
         }
     }
     private void fight(float dt){
-        for(Bolt b:bolts)if(b.life>0){
-            b.life-=dt;Fox f=b.target;
-            if(f!=null&&f.hp>0){
-                float dx=f.x-b.x,dz=f.z-b.z,h=ground(f.x,f.z)+.68f-b.y;
-                float d=Math.max(.01f,len(len(dx,dz),h));
-                if(d<.63f){
-                    f.hp-=damage();f.hurt=.23f;b.life=0;burst(b.x,b.y,b.z,0xffaa47);sfx=4;
-                    if(f.hp<=0){f.wait=90;gold+=9;gems++;note("Лиса тумана  ·  +9 монет   +1 кристалл");reward(38);}
-                    continue;
-                }
-                b.vx=18*dx/d;b.vy=18*h/d;b.vz=18*dz/d;
-            }
-            b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;
-            if(b.y<land(b.x,b.z)||obscured(b.x,b.y,b.z)){b.life=0;burst(b.x,b.y,b.z,0xffbc53);}
-        }
+        float enemyDt=battle.stop>0?0:battle.eye>0?dt*.34f:dt;
         for(Fox f:foxes){
-            f.wait-=dt;f.hurt-=dt;
+            f.wait-=enemyDt;f.hurt-=dt;
             if(f.hp<=0){
-                if(f.wait<=0){f.hp=70;f.x=f.homeX;f.z=f.homeZ;f.wind=0;}
+                if(f.wait<=0){f.hp=f.maxHp();f.x=f.homeX;f.z=f.homeZ;f.wind=0;}
                 continue;
             }
-            float d=len(f.x-x,f.z-z);if(d>28)continue;
-            boolean angry=d<10||f.hp<70;
+            f.wet-=dt;f.slow-=dt;f.freeze-=dt;
+            if(f.burn>0){f.burn-=dt;battle.damage(f,dt*4,0xff6826);if(f.hp<=0)continue;}
+            if(Math.abs(f.kx)+Math.abs(f.kz)>.02f){
+                float ax=f.x+dt*f.kx,az=f.z+dt*f.kz;f.kx*=.91f;f.kz*=.91f;
+                if(!world.blocked(ax,az,.32f)&&!battle.wall(ax,az)){f.x=ax;f.z=az;}
+            }
+            float d=len(f.x-x,f.z-z);
+            if(d>28||enemyDt==0||f.freeze>0){f.speed=0;continue;}
+            boolean angry=d<10||f.hp<f.maxHp();
             float tx=angry?x:f.homeX+sin(time*.43+f.homeZ)*2,tz=angry?z:f.homeZ+cos(time*.43+f.homeZ)*2;
             f.angle=(float)Math.atan2(tx-f.x,tz-f.z);f.speed=0;
+            if(battle.ranged(f,d,enemyDt))continue;
             if(f.wind>0){
-                f.wind-=dt;
+                f.wind-=enemyDt;
                 if(f.wind<=0){
                     f.wait=1.25f;
                     if(d<2.35f&&y-ground(x,z)<.85f&&hit<=0){
-                        if(ward>0){burst(x,y+.8f,z,0x78edff);sfx=2;}
-                        else {health-=15;hit=.58f;sfx=4;dirty=true;}
+                        battle.incoming(f);
                     }
                 }
             }else if(d<1.6f&&f.wait<=0)f.wind=.75f;
             else if(d>1.3f&&len(tx-f.x,tz-f.z)>.1f){
-                f.speed=angry?2.35f:.89f;
-                float a=f.x+sin(f.angle)*f.speed*dt,b=f.z+cos(f.angle)*f.speed*dt;
-                if(!world.blocked(a,f.z,.32f))f.x=a;
-                if(!world.blocked(f.x,b,.32f))f.z=b;
+                f.speed=(angry?2.35f:.89f)*(f.slow>0?.23f:1);
+                float a=f.x+sin(f.angle)*f.speed*enemyDt,b=f.z+cos(f.angle)*f.speed*enemyDt;
+                if(!world.blocked(a,f.z,.32f)&&!battle.wall(a,f.z))f.x=a;
+                if(!world.blocked(f.x,b,.32f)&&!battle.wall(f.x,b))f.z=b;
             }
         }
-        if(health<=0){x=0;z=13;y=ground(x,z);dy=0;health=mana=100;ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
+        if(health<=0){
+            battle.poison=battle.scorch=battle.chill=0;battle.roll=0;
+            if(battle.revive>0){battle.revive=0;health=80;ward=4;note("Второе сердце");return;}
+            x=0;z=13;y=ground(x,z);dy=0;health=mana=100;ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
     }
     boolean obscured(float x,float y,float z){
         for(int i=0;i<world.blocks.size();i++){

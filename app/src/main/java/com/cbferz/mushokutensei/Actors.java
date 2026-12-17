@@ -7,22 +7,26 @@ import static com.cbferz.mushokutensei.Architecture.*;
 
 /** Articulated villagers, wildlife and transient world effects, drawn as one streamed mesh. */
 final class Actors {
-    static final int[] COAT={0x227e73,0x854150,0x456479,0x935039,0x5d428c,0x36587c};
-    static final int[] HAIR={0xa84b29,0x422f28,0x344055,0x633e31,0xcac0d5,0xe9ca83};
-    static final float[] HEIGHT={.95f,1.04f,1.01f,1.12f,.93f,1.07f};
+    static final int[] COAT={0x227e73,0x854150,0x456479,0x935039,0x5d428c,0x36587c,0xa73729,0x2965a4,0x9b6928,0x27887f,0x48467e,0x439c73,0x7d8036,0xc17d30,0x29707f,0x59337a,0x89344c,0x3e456e};
+    static final int[] HAIR={0xa84b29,0x422f28,0x344055,0x633e31,0xcac0d5,0xe9ca83,0x412b2a,0x8e613b,0x544238,0xa33234,0xd1a561,0x723e2f,0xb9ae8e,0x342f3d,0x744452,0x6a7798,0xc47942,0x613326};
+    static final float[] HEIGHT={.95f,1.04f,1.01f,1.12f,.93f,1.07f,1.08f,1.02f,.93f,.96f,1.06f,.94f,.99f,1.1f,1.03f,1.04f,1.02f,1.09f};
     static final int SKIN=0xffc18c,CREAM=0xffefcf,INK=0x302635,TEAL=0x48fff2;
     static final int[] SIDES={-1,1};
     static void villager(Mesh m,Site p,float t,boolean close){
         int i=p.id,coat=COAT[i],hair=HAIR[i];
-        float step=sin(t*5+i)*p.walk,breath=.015f*sin(2*t+i);
-        boolean robe=i==0||i==4,broad=i==1||i==3;
+        float step=sin(p.phase)*p.walk;
+        float greet=sat(p.gesture*3),idle=.5f+.5f*sin(t*1.72f+i*8);
+        float breath=.014f*sin(2*t+i)+.021f*step*step-.037f*greet*idle;
+        float nod=sin(p.gesture*5)*greet*.024f;
+        boolean blink=(t+i*.738f)%4.7f<.12f;
+        boolean robe=i==0||i==4||i==7||i==11||i==15||i==16,broad=i==1||i==3||i==8||i==13;
         float chest=broad?.276f:.213f;
         m.frame(p.x,ground(p.x,p.z),p.z,p.heading,HEIGHT[i]);
         for(int s:SIDES){
-            float a=s*.108f,dz=s*step*.176f;
+            float a=s*.108f,dz=s*step*.196f,foot=Math.max(0,s*cos(p.phase))*.11f*p.walk;
             m.beam(a,.82f,0,a,.4f,dz*.46f+.04f,.107f,.079f,7,INK);
-            m.beam(a,.43f,dz*.46f+.04f,a,.108f,dz,.085f,.064f,7,OAK);
-            m.oval(a,.087f,dz+.04f,.095f,.089f,.161f,6,0x432d29);
+            m.beam(a,.43f,dz*.46f+.04f,a,.108f+foot,dz,.085f,.064f,7,OAK);
+            m.oval(a,.087f+foot,dz+.04f,.095f,.089f,.161f,6,0x432d29);
             m.pillar(a,.36f,dz*.42f+.04f,.096f,.097f,.056f,8,BRASS);
         }
         m.pillar(0,robe?.19f:.59f,0,robe?.36f:chest+.055f,.176f,robe?.73f:.33f,10,coat);
@@ -32,17 +36,28 @@ final class Actors {
         m.box(0,.89f,.211f,.114f,.083f,.028f,BRASS);
         m.pillar(0,1.26f,0,.093f,.08f,.18f,8,SKIN);
         m.pillar(0,1.21f+breath,0,chest+.05f,.119f,.13f,10,i==2?0xa9bbc0:CREAM);
-        m.oval(0,1.511f+breath,0,.194f,.223f,.19f,10,SKIN);
+        m.oval(0,1.511f+breath,nod,.194f,.223f,.19f,10,SKIN);
         m.oval(0,1.606f+breath,-.038f,.212f,.186f,.202f,10,hair);
         for(int s:SIDES){
             float a=s*(chest-.024f),swing=-s*step*.139f;
-            float hand=i==4&&s==1?.36f:.102f+swing;
-            m.beam(a,1.224f+breath,0,a*1.52f,.995f,-.044f+swing*.54f,.115f,.085f,8,coat);
-            m.beam(a*1.52f,1,-.044f+swing*.54f,a*1.64f,.782f+hand*.36f,hand,.085f,.055f,8,i==3?SKIN:CREAM);
-            m.oval(a*1.64f,.753f+hand*.36f,hand,.064f,.086f,.061f,6,SKIN);
+            float wave=s<0?greet:0;
+            float job=s>0&&i==3?Math.max(0,sin(t*4))*.45f:0;
+            float hand=i==4&&s==1?.36f:.102f+swing+wave*.18f+job*.34f;
+            float elbowX=a*1.52f+wave*s*.139f;
+            float elbowY=.995f+wave*.289f+job*.45f;
+            float handX=a*1.64f+wave*s*(.161f+.099f*sin(t*11));
+            float handY=.776f+hand*.36f+wave*.662f+job;
+            if(i%3==1&&s>0)handY+=.095f*idle;
+            m.beam(a,1.224f+breath,0,elbowX,elbowY,-.044f+swing*.54f+wave*.17f,.115f,.085f,8,coat);
+            m.beam(elbowX,elbowY,-.044f+swing*.54f+wave*.17f,handX,handY,hand,.085f,.055f,8,i==3?SKIN:CREAM);
+            m.oval(handX,handY-.025f+wave*.067f,hand,.064f,.086f,.061f,6,SKIN);
+            if(i==3&&s==1){
+                m.beam(handX,handY-.06f,hand-.11f,handX,handY+.12f+job,hand+.27f,.027f,.027f,6,OAK);
+                m.box(handX,handY+.12f+job,hand+.27f,.28f,.135f,.14f,0x616377);
+            }
             if(close){
-                m.oval(s*.072f,1.523f+breath,.176f,.027f,.045f,.017f,8,INK);
-                m.oval(s*.077f,1.542f+breath,.19f,.011f,.013f,.009f,6,CREAM);
+                m.oval(s*.072f,1.523f+breath,.176f+nod,.027f,blink?.007f:.045f,.017f,8,INK);
+                if(!blink)m.oval(s*.077f,1.542f+breath,.19f+nod,.011f,.013f,.009f,6,CREAM);
                 m.beam(.046f*s,1.587f+breath,.173f,.108f*s,1.592f+breath,.16f,.011f,.009f,5,hair);
                 m.beam(.137f*s,1.656f+breath,.075f,.187f*s,(robe?1.19f:1.415f)+breath,.09f,.084f,.018f,6,hair);
                 m.beam(.129f*s,1.696f+breath,.095f,.017f*s,1.573f+breath,.191f,.068f,.007f,6,hair);
@@ -50,7 +65,34 @@ final class Actors {
                 m.beam(.16f*s,1.504f+breath,0,.232f*s,1.546f+breath,0,.05f,.017f,7,SKIN);
             }
         }
-        if(i==0){
+        if(i>=6){
+            int k=i-6,rune=Grimoire.COLOR[k];
+            // Personal regalia: capes, hoods, armour, braids and floating school emblems.
+            m.quad(-chest,1.28f,-.134f,chest,1.28f,-.134f,.32f,.42f,-.33f-.1f*idle,-.32f,.42f,-.34f-.1f*idle,tint(coat,.67f));
+            m.beam(-chest,1.24f,.08f,.167f,.846f,.161f,.04f,.035f,5,BRASS);
+            if(k==0||k==5||k==11){
+                m.oval(0,1.595f+breath,-.11f,.255f,.271f,.253f,10,tint(coat,.8f));
+                m.pillar(0,1.707f+breath,0,.233f,.149f,.096f,10,BRASS);
+            }else if(k==1||k==3||k==10){
+                for(int s:SIDES){
+                    for(int j=0;j<5;j++)m.oval(.207f*s+.042f*sin(t*2+j*.4),1.53f-j*.103f,-.084f,.075f,.096f,.078f,6,hair);
+                    m.oval(.198f*s,1.619f+breath,.047f,.05f,.078f,.044f,6,BRASS);
+                }
+            }else if(k==4||k==6||k==9){
+                m.pillar(0,1.693f+breath,0,.34f,.33f,.048f,12,INK);
+                m.beam(0,1.74f+breath,0,.16f,1.97f+k*.024f,-.1f,.229f,.033f,9,coat);
+                m.pillar(0,1.733f+breath,0,.224f,.219f,.044f,10,BRASS);
+            }else{
+                for(int s:SIDES)m.oval(s*chest,1.236f+breath,0,.16f,.122f,.178f,8,k==7?BRASS:0x78818b);
+                m.pillar(0,1.64f+breath,-.019f,.226f,.134f,.18f,9,0x58596b);
+                m.beam(0,1.76f+breath,0,0,1.953f,-.16f,.105f,.026f,6,coat);
+            }
+            m.mat=GLOW;
+            m.oval(0,1.186f+breath,chest+.025f,.042f,.069f,.04f,6,rune);
+            float a=t*1.43f+i;
+            m.oval(.48f*cos(a),1.93f+.062f*sin(t*2+i),.48f*sin(a),.041f,.082f,.041f,6,rune);
+            m.ring(0,1.95f+.062f*sin(t*2+i),0,.16f,.013f,12,rune);
+        }else if(i==0){
             m.oval(0,1.494f+breath,-.183f,.135f,.161f,.143f,8,hair);
             m.pillar(0,1.684f+breath,0,.229f,.173f,.065f,12,CREAM);
             m.oval(.17f,1.69f+breath,.112f,.055f,.059f,.056f,6,0xf69030);
@@ -58,7 +100,7 @@ final class Actors {
         }else if(i==1||i==3){
             m.beam(0,1.428f+breath,.12f,0,1.22f+breath,.185f,.147f,.017f,8,hair);
             if(i==1){m.oval(0,1.737f+breath,0,.255f,.151f,.251f,10,coat);m.pillar(0,1.68f+breath,0,.246f,.249f,.051f,12,BRASS);}
-            else {m.box(0,.862f,.257f,.39f,.68f,.05f,0x53302b);m.box(.27f,.921f,.21f,.13f,.19f,.11f,ROCK);}
+            else {m.box(0,.862f,.257f,.39f,.68f,.05f,0x53302b);}
         }else if(i==4){
             m.pillar(0,1.699f+breath,0,.43f,.39f,.045f,14,INK);
             m.beam(0,1.722f+breath,0,-.17f,2.14f+breath,-.06f,.264f,.043f,10,coat);
@@ -76,9 +118,18 @@ final class Actors {
         m.reset();
     }
     static void fox(Mesh m,Game.Fox f,float t){
-        int fur=f.hurt>0?0xff7851:0x49365d;
+        int fur=f.hurt>0?0xff7851:f.freeze>0?0x77c8ea:Battle.FUR[f.species];
+        if(f.freeze>0)t=0;
         float a=sin(t*9)*Math.min(1,f.speed),b=.045f*sin(t*4)+.04f*Math.abs(a);
-        m.frame(f.x,ground(f.x,f.z),f.z,f.angle,1);
+        float lunge=f.wind>0?sat((.24f-f.wind)*5):0;
+        b-=.12f*sat(f.wind*5);b+=.13f*lunge;
+        m.frame(f.x+.46f*lunge*sin(f.angle),ground(f.x,f.z),f.z+.46f*lunge*cos(f.angle),f.angle,1+f.species*.071f);
+        if(f.species>0){
+            m.mat=GLOW;
+            for(int i=0;i<f.species;i++)m.pillar(0,.801f+b,-.25f+i*.183f,.078f,0,.29f+i*.059f,5,
+                    f.species==1?0x94ff64:f.species==2?0x88eaff:0xff7139);
+            m.mat=PLAIN;
+        }
         m.oval(0,.609f+b,0,.307f,.311f,.59f,8,fur);
         m.beam(0,.59f+b,-.4f,.22f*sin(t*3),.87f,-1.07f,.109f,.222f,7,fur);
         m.beam(.22f*sin(t*3),.87f,-1.07f,.24f*sin(t*3),1.22f,-1.41f,.226f,.02f,7,0xb997ec);
@@ -95,7 +146,7 @@ final class Actors {
             }
             m.mat=GLOW;m.beam(s*.084f,.946f+b,.797f,s*.219f,1.008f+b,.744f,.039f,.014f,6,0xff5836);m.mat=PLAIN;
         }
-        if(f.wind>0){m.mat=GLOW;m.ring(0,.092f,0,2.24f,.071f,32,0xff3420);m.ring(0,.102f,0,2.26f-2.9f*f.wind,.077f,32,0xff9928);}
+        if(f.wind>0){m.scale=1;m.mat=GLOW;m.ring(0,.092f,0,2.24f,.071f,32,0xff3420);m.ring(0,.102f,0,2.26f-2.9f*f.wind,.077f,32,0xff9928);}
         m.reset();
     }
     static void build(Mesh m,Game g,boolean title){
@@ -144,8 +195,12 @@ final class Actors {
         if(title)return;
         m.mat=GLOW;
         for(Game.Bolt p:g.bolts)if(p.life>0){
-            m.oval(p.x,p.y,p.z,.19f,.19f,.19f,8,0xffef92);
-            m.beam(p.x,p.y,p.z,p.x-p.vx*.085f,p.y-p.vy*.085f,p.z-p.vz*.085f,.143f,.015f,6,0xff7528);
+            int color=p.spell.color;
+            float size=p.spell.form==Grimoire.Form.BURST?.268f:.164f;
+            if(p.spell.school==Grimoire.EARTH)m.mat=Mesh.STONE;
+            m.oval(p.x,p.y,p.z,size,size,size,8,color);
+            m.mat=GLOW;
+            m.beam(p.x,p.y,p.z,p.x-p.vx*.085f,p.y-p.vy*.085f,p.z-p.vz*.085f,.143f,.015f,6,color);
         }
         for(Game.Spark p:g.sparks)if(p.life>0){
             float k=.078f*sat(p.life*3);m.oval(p.x,p.y,p.z,k,k,k,4,p.color);
@@ -157,6 +212,7 @@ final class Actors {
                 m.oval(u,g.y+.77f+.47f*sin(a*2+t),v,.046f,.153f,.049f,4,TEAL);
             }
         }
+        Effects.draw(m,g);
         if(g.weather==2){
             for(int i=0;i<265;i++){
                 float u=x+8*sin(i*34.7),v=z+8*cos(i*24.8),h=g.y+7-(i*11.37f+t*9)%7;

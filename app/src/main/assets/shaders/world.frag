@@ -8,7 +8,7 @@ in vec2 tex;
 flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2DShadow depthMap;
-uniform vec3 sun,air,eye,actor,spell;
+uniform vec3 sun,air,eye,actor,spell,radiance;
 uniform float day,time,cloud,mist,shadows,flash;
 out vec4 color;
 float light(){
@@ -81,7 +81,7 @@ void main(){
         d=min(d,min(length(pos.xz-vec2(-4.,9.)),length(pos.xz-vec2(12.,-21.))));
         c+=albedo*vec3(.8,.42,.13)*(1.-day)*(1.-smoothstep(.0,4.7,d))*(1.-smoothstep(2.,4.,pos.y));
     }
-    c+=vec3(.87,.41,.13)*(1.-smoothstep(.0,2.25,distance(spell,pos)));
+    c+=radiance*.72*(1.-smoothstep(.0,2.25,distance(spell,pos)));
     if(kind==1||kind==5)c*=.65+.35*smoothstep(.0,.57,length(pos.xz-actor.xz));
     float fog=1.-exp(-dist*dist*mist);
     c=mix(c,air,min(.96,fog));

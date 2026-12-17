@@ -3,7 +3,7 @@
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <application
         android:allowBackup="true"
-        android:label="Долина Эфира"
+        android:label="Долина Эфира · Гримуар"
         android:icon="@drawable/sigil"
         android:enableOnBackInvokedCallback="false"
         android:supportsRtl="true"

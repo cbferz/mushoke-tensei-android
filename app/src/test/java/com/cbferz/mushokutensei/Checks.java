@@ -110,6 +110,106 @@ public final class Checks {
             g=new Game();
         }
     }
+    static void spells(){
+        Set<String> names=new HashSet<>();
+        Mesh mesh=new Mesh();
+        expect(Grimoire.ALL.length==84,"spell count");
+        for(int i=0;i<Grimoire.ALL.length;i++){
+            Grimoire.Spell s=Grimoire.ALL[i];
+            expect(s!=null&&s.id==i&&s.school==i/7&&names.add(s.name),"stable, unique spell "+i);
+            Game g=play();Battle b=g.battle;
+            b.cursor=i;b.equip(3);g.mana=s.cost-1;g.action(CAST);
+            expect(g.mana==s.cost-1&&b.practice[s.school]==0&&g.cast==0,"mana check "+s.name);
+            g.mana=100;g.x=-21;g.z=15;g.y=ground(g.x,g.z);g.action(CAST);
+            expect(g.mana==100-s.cost&&b.lastId==i&&b.practice[s.school]==1,"cast "+s.name);
+            ticks(g,7);mesh.clear();Actors.build(mesh,g,false);
+            expect(mesh.count>0&&mesh.count<96000&&Float.isFinite(g.y),"mesh "+s.name);
+            Game h=Progress.decode(Progress.encode(g));
+            expect(h.battle.current()==s&&h.battle.practice[s.school]==1,"reload "+s.name);
+            ticks(g,81);expect(g.health>0&&g.mana>=0&&g.mana<=100,"survives "+s.name);
+        }
+        for(int i=0;i<4;i++)for(int j=0;j<4;j++)if(i!=j){
+            Game g=play();Battle b=g.battle;b.prepare(i,j);
+            expect(b.slots[0]==i*7&&b.slots[1]==j*7,"pair assigned");
+            g.action(CAST);ticks(g,46);b.switchSlot(1);g.action(CAST);
+            expect(b.melds==1&&b.previousSchool==-1&&g.hint.contains(Grimoire.ALL[Battle.PAIRS[j][i]].name),"pair "+i+" "+j);
+        }
+        Game g=play();Battle b=g.battle;b.prepare(1,2);
+        g.action(CAST);ticks(g,201);b.switchSlot(1);g.action(CAST);expect(b.melds==0,"expired pair");
+        b.practice(2,110);expect(b.rank(2)==6&&b.cost(Grimoire.ALL[14])==3,"max rank discount");
+        g=play();b=g.battle;Fox f=g.foxes[0];f.hp=500;
+        b.impact(f,Grimoire.ALL[7],.5f);float before=f.hp;
+        b.impact(f,Grimoire.ALL[32],1);expect(before-f.hp==2*g.damage()&&f.freeze>0,"wet lightning");
+        b.impact(f,Grimoire.ALL[0],1);expect(f.burn>0,"burn");
+        b.impact(f,Grimoire.ALL[7],1);expect(f.burn==0&&f.wet>0,"water extinguishes");
+        b.poison=b.scorch=b.chill=4;b.slots[0]=45;g.action(CAST);
+        expect(b.poison==0&&b.scorch==0&&b.chill==0&&b.immune>0,"purify");
+        g=play();b=g.battle;b.slots[0]=16;g.action(CAST);
+        expect(b.wall(0,10.65f)&&!b.wall(0,12),"earth wall collider");
+        ticks(g,430);expect(!b.wall(0,10.65f),"wall expires");
+        g=play();b=g.battle;b.slots[0]=79;g.z=10;g.action(CAST);ticks(g,60);
+        g=Progress.decode(Progress.encode(g));g.show(PLAY);b=g.battle;
+        b.slots[0]=80;g.z=15;g.action(CAST);
+        expect(g.z==10&&b.marked&&g.ward>0,"saved return circle");
+        g=play();g.health=10;g.battle.slots[0]=64;g.action(CAST);ticks(g,2);
+        expect(g.health==18&&g.battle.pet==1,"healing spirit");
+        g=play();g.battle.slots[0]=41;g.action(CAST);g.health=0;ticks(g,1);
+        expect(g.health==80&&g.battle.revive==0,"one resurrection");
+    }
+    static void swordAndParty(){
+        Game g=play();Battle b=g.battle;Fox f=g.foxes[0];
+        g.x=-21;g.z=12;g.y=ground(g.x,g.z);
+        g.action(MELEE);ticks(g,23);g.action(MELEE);ticks(g,23);g.action(MELEE);
+        expect(f.hp<=0&&b.chain==2&&b.stamina<100,"sword combo");
+        g=play();b=g.battle;f=g.foxes[0];b.style=1;g.action(MELEE);b.incoming(f);
+        expect(f.hp==22&&g.health==100,"counterattack");
+        g=play();b=g.battle;g.x=-21;g.z=15;g.y=ground(g.x,g.z);
+        b.style=2;g.action(MELEE);expect(b.thrown>0&&g.foxes[0].freeze>0,"throw");
+        g=play();g.action(ROLL);g.battle.incoming(g.foxes[0]);ticks(g,35);
+        expect(g.health==100&&g.z<10&&g.battle.roll<=0,"dodge");
+        int teachers=0;g=play();b=g.battle;
+        for(Site p:g.world.sites)if(p.type==PERSON&&p.id>=6){
+            teachers++;int school=p.id-6;
+            for(int i=0;i<2;i++){
+                g.talking=p;g.show(DIALOG);Guild.talk(g,false);
+                expect(g.screen==BOOK&&b.page==school&&b.practice[school]==5,"one lesson "+school);
+            }
+            g.talking=p;g.show(DIALOG);Guild.talk(g,true);
+            expect(b.ally==p.id,"recruit "+school);
+        }
+        expect(teachers==12&&b.lessonMask==4095,"every school");
+        b.ally=11;b.style=2;g.health=45;ticks(g,1);expect(g.health==57,"party heal");
+        Game h=Progress.decode(Progress.encode(g));
+        expect(h.battle.ally==11&&h.battle.style==2&&h.battle.lessonMask==4095,"party save");
+        Map<String,Object> m=Progress.encode(g);
+        m.put("activeSpell",99);m.put("slot3",999);m.put("ally",2);m.put("style",-3);
+        h=Progress.decode(m);
+        expect(h.battle.current().id==83&&h.battle.ally==-1&&h.battle.style==0,"corrupt loadout");
+    }
+    static void bookTouch(){
+        Controls c=new Controls();Layout ui=new Layout();
+        for(int w:new int[]{1120,1280,1600}){
+            Game g=play();float x=w*.5f-535;
+            ui.draw(g,w);c.down(g,ui,0,w-337,67);expect(g.screen==BOOK,"book touch");
+            ui.draw(g,w);c.down(g,ui,0,x+868,465);
+            expect(g.waypoint&&g.screen==PLAY&&g.wz<0,"mark school mentor");
+            ui.draw(g,w);c.down(g,ui,0,w-337,67);
+            ui.draw(g,w);c.down(g,ui,0,x+143,602);ui.draw(g,w);c.down(g,ui,0,x+143,520);
+            ui.draw(g,w);c.down(g,ui,0,x+480,570);
+            expect(g.battle.cursor==83,"last spell reachable");
+            ui.draw(g,w);c.down(g,ui,0,x+990,589);
+            expect(g.screen==PLAY&&g.battle.slots[3]==83,"slot assigned");
+            ui.draw(g,w);c.down(g,ui,0,w*.5f-117,654);expect(g.battle.active==0,"quick select");
+            ui.draw(g,w);c.down(g,ui,0,w-337,67);ui.draw(g,w);c.down(g,ui,0,x+585,77);
+            ui.draw(g,w);c.down(g,ui,0,x+199,494);
+            expect(g.screen==PLAY&&g.battle.slots[0]==7&&g.battle.slots[1]==14,"mix preset");
+            ui.draw(g,w);c.down(g,ui,0,w-337,67);ui.draw(g,w);c.down(g,ui,0,x+362,77);
+            ui.draw(g,w);c.down(g,ui,0,x+871,497);
+            expect(g.screen==PLAY&&g.battle.style==2,"choose blade");
+            ui.draw(g,w);c.down(g,ui,0,w-122,565);ticks(g,80);c.up(g,0);
+            expect(g.battle.practice[1]==2&&!g.battle.holding,"repeat and release");
+        }
+    }
     static void geometry(){
         final int[] vertices={0};
         new Scenery().bake(new Valley(),(mesh,x,z,layer)->{
@@ -121,7 +221,7 @@ public final class Checks {
         for(int i=0;i<60;i++){ticks(g,5);mesh.clear();Actors.build(mesh,g,false);expect(mesh.count<96000,"dynamic mesh budget");}
     }
     public static void main(String[] args){
-        checks=0;map();fight();economy();progress();touch();geometry();
+        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();geometry();
         System.out.println("Passed "+checks+" checks.");
     }
 }

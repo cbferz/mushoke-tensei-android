@@ -41,28 +41,53 @@ final class Hero {
         return joint==114||joint==134?11:12;
     }
     void bone(int i,float[] m){System.arraycopy(m,0,palette,i*16,16);}
+    float[] hand;
     void animate(Game g,boolean title){
-        float pace=title?0:g.pace,t=g.skyTime,walk=sin(g.stride)*pace,air=title?0:sat((g.y-Valley.ground(g.x,g.z))*4);
+        Battle b=g.battle;
+        float t=g.skyTime,pace=title?0:g.pace,walk=sin(g.stride)*pace;
+        float air=title?0:sat((g.y-Valley.ground(g.x,g.z))*4);
         float cast=title?0:sat(g.cast*4),reach=title?0:sat(g.reach*4),hit=title?0:sat(g.hit*3);
-        float bounce=.026f*pace*(1-cos(2*g.stride))-.083f*sat(g.landed*5);
+        float crouch=title?0:sin(PI*sat(g.landed/.23f));
+        float roll=title?0:sat(b.roll/.48f),tuck=sin(roll*PI);
+        float progress=title?0:1-sat(b.slash/.39f),swing=sin(progress*PI);
+        float guard=title?0:sat(b.parry*6);
+        float drink=title?0:sin(PI*sat(b.drink/.72f));
+        float charge=title||!b.holding?0:sat(b.hold);
+        float sweep=(b.chain==1?-1:1)*sin(TAU*progress)*swing;
+        float rest=g.screen==Game.Screen.DIALOG&&!title?1:0;
+        boolean twoHands=Grimoire.ALL[b.lastId].cost>=30;
+        float bounce=.026f*pace*(1-cos(2*g.stride))-.125f*crouch-.219f*tuck;
         float[] base=at(title?1.69f:g.x,(title?0:g.y)+bounce,title?13:g.z);
         float[] scale=id();scale[0]=scale[5]=scale[10]=.104f;
-        model=mul(base,mul(ry(title?-.55f:g.facing),scale));
+        float[] flip=pivot(0,.827f,0,rx(-TAU*roll));
+        model=mul(base,mul(ry(title?-.55f:g.facing),mul(flip,scale)));
         bone(0,id());
-        float[] trunk=pivot(0,8.55f,0,mul(rx(.082f*pace+.32f*reach-.17f*hit+.017f*sin(t*2)),ry(-.105f*walk-.24f*cast)));
-        bone(7,trunk);bone(8,mul(trunk,pivot(0,13.68f,0,ry(.075f*sin(t*.9)+.09f*walk))));
+        float lean=.082f*pace+.46f*reach-.17f*hit+.017f*sin(t*2)+.32f*crouch+.48f*tuck+.16f*swing;
+        float twist=-.105f*walk-.24f*cast+.78f*sweep+.13f*rest*sin(t*2.7);
+        float[] trunk=pivot(0,8.55f,0,mul(rx(lean),ry(twist)));
+        bone(7,trunk);
+        float nod=.09f*rest*sin(t*3)-.29f*drink+.19f*tuck+.094f*air*clamp(-g.dy,-1,1);
+        bone(8,mul(trunk,pivot(0,13.68f,0,mul(ry(.075f*sin(t*.9)+.09f*walk),rx(nod)))));
         for(int side=0;side<2;side++){
-            float s=side==0?1:-1,swing=walk*s,knee=Math.max(0,cos(g.stride)*s)*pace*.79f+air*.88f;
-            float hip=.62f*swing-knee*.44f-air*(side==0?.45f:.01f);
+            float s=side==0?1:-1,stride=walk*s,knee=Math.max(0,cos(g.stride)*s)*pace*.79f+air*.88f+1.23f*tuck+.94f*crouch;
+            float hip=.62f*stride-knee*.44f-air*(side==0?.45f:.01f)-.6f*tuck-.21f*swing*s;
             float[] thigh=pivot(.796f*s,8.43f,0,rx(hip));
             bone(1+side*2,thigh);bone(2+side*2,mul(thigh,pivot(.796f*s,4.78f,0,rx(knee))));
-            bone(5+side,pivot(.796f*s,8.7f,0,rx(hip*.72f)));
-            float lift=side==1?cast*1.35f+reach:.17f*cast;
-            float[] shoulder=pivot(1.46f*s,12.52f,-.163f,mul(rx(-swing*.52f-lift+.13f),
-                    rz(-s*(1.36f-.51f*air-.04f*sin(t*2)))));
+            bone(5+side,pivot(.796f*s,8.7f,0,rx(hip*.72f+.065f*sin(3*t+s)*pace)));
+            float lift=side==1?cast*1.35f+reach:cast*(twoHands?1.39f:.17f)+drink*.95f;
+            lift+=.91f*tuck+.67f*charge+.95f*guard;
+            float spread=.51f*air+.04f*sin(t*2)+.36f*charge;
+            if(side==1){
+                lift+=swing*(b.chain==2?1.93f:1.35f);
+                spread+=sweep*.93f;
+            }else spread+=swing*.52f;
+            float[] shoulder=pivot(1.46f*s,12.52f,-.163f,mul(rx(-stride*.52f-lift+.13f),rz(-s*(1.36f-spread))));
             float[] arm=mul(trunk,shoulder);
             bone(9+side*2,arm);
-            bone(10+side*2,mul(arm,pivot(3.61f*s,12.52f,-.163f,ry(-s*(.28f+.47f*pace+.19f*lift)))));
+            float bend=.28f+.47f*pace+.17f*lift+.37f*tuck+.62f*guard+(side==0?1.56f*drink:0);
+            float[] fore=mul(arm,pivot(3.61f*s,12.52f,-.163f,ry(-s*bend)));
+            bone(10+side*2,fore);
+            if(side==1)hand=mul(model,mul(fore,at(-6.19f,12.52f,-.16f)));
         }
     }
 }

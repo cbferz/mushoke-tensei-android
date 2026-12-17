@@ -8,6 +8,11 @@ import static com.cbferz.mushokutensei.Math3.*;
 final class Progress {
     static Map<String,Object> encode(Game g){
         Map<String,Object> m=new HashMap<>();
+        Battle b=g.battle;
+        m.put("style",b.style);m.put("activeSpell",b.active);m.put("ally",b.ally);m.put("lessons",b.lessonMask);m.put("melds",b.melds);
+        m.put("marked",b.marked);m.put("anchorX",b.anchorX);m.put("anchorZ",b.anchorZ);
+        for(int i=0;i<b.practice.length;i++)m.put("school"+i,b.practice[i]);
+        for(int i=0;i<b.slots.length;i++)m.put("slot"+i,b.slots[i]);
         m.put("schema",3);m.put("active",g.started);m.put("x",g.x);m.put("z",g.z);m.put("yaw",g.yaw);
         m.put("pitch",g.pitch);m.put("zoom",g.zoom);m.put("health",g.health);m.put("mana",g.mana);
         m.put("experience",g.xp);m.put("herbs",g.herbs);m.put("crystals",g.gems);m.put("gold",g.gold);
@@ -47,8 +52,16 @@ final class Progress {
             if(!g.world.blocked(a,b,.52f)){c[0]=a;c[1]=b;}
         }
         for(int i=0;i<g.foxes.length;i++){
-            g.foxes[i].hp=num(m,"hp"+i,70,0,70);g.foxes[i].wait=num(m,"wait"+i,0,0,90);
+            g.foxes[i].hp=num(m,"hp"+i,g.foxes[i].maxHp(),0,g.foxes[i].maxHp());g.foxes[i].wait=num(m,"wait"+i,0,0,90);
         }
+        Battle b=g.battle;
+        b.style=(int)num(m,"style",0,0,2);b.active=(int)num(m,"activeSpell",0,0,b.slots.length-1);
+        b.ally=(int)num(m,"ally",-1,-1,17);if(b.ally<6)b.ally=-1;
+        b.lessonMask=amount(m,"lessons",0);b.melds=amount(m,"melds",0);
+        b.anchorX=num(m,"anchorX",0,-50,50);b.anchorZ=num(m,"anchorZ",13,-50,50);
+        b.marked=flag(m,"marked",false)&&!g.world.blocked(b.anchorX,b.anchorZ,.32f);
+        for(int i=0;i<b.practice.length;i++)b.practice[i]=amount(m,"school"+i,0);
+        for(int i=0;i<b.slots.length;i++)b.slots[i]=(int)num(m,"slot"+i,b.slots[i],0,Grimoire.ALL.length-1);
         g.updateFocus();return g;
     }
 }
