@@ -1,0 +1,45 @@
+package com.cbferz.mushokutensei;
+
+import android.media.*;
+import java.util.Random;
+import static com.cbferz.mushokutensei.Math3.*;
+
+/** Short procedural chimes and wind. No files to decode on the render thread. */
+final class Soundscape implements Runnable {
+    private volatile boolean live=true;
+    volatile boolean enabled;
+    volatile int effect;
+    private final Thread worker=new Thread(this,"Valley audio");
+    void start(){worker.start();}
+    void stop(){live=false;worker.interrupt();}
+    public void run(){
+        final int hz=22050;
+        int n=AudioTrack.getMinBufferSize(hz,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
+        if(n<=0)return;
+        AudioTrack track=null;
+        try{
+            track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(hz).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(Math.max(n,4096)).build();
+            track.play();
+            Random random=new Random(836);short[] pcm=new short[512];
+            float wind=0;int tick=0,age=hz,kind=0;
+            int[] notes={330,494,660,587,494,440,392,330,294,392,494,440};
+            while(live){
+                if(effect!=0){kind=effect;age=0;effect=0;}
+                for(int i=0;i<pcm.length;i++,tick=(tick+1)%(hz*36),age=Math.min(age+1,hz)){
+                    float t=tick/(float)hz,l=t%3,a=age/(float)hz;
+                    wind=.981f*wind+.019f*(random.nextFloat()*2-1);
+                    float v=wind*(.19f+.057f*sin(t*1.77))+.043f*sin(TAU*notes[tick/(hz*3)]*l)*sat(l*8)*(float)Math.exp(-l*2.35);
+                    if(a<.6f){
+                        float f=kind==1?390-a*317:kind==2?270+a*316:kind==3?(a<.128f?660:988):136-a*136;
+                        v+=.17f*sat(a*120)*sin(TAU*f*a)*(float)Math.exp(-a*7);
+                    }
+                    pcm[i]=enabled?(short)(v*28000):0;
+                }
+                if(track.write(pcm,0,pcm.length)<0)break;
+            }
+        }catch(IllegalArgumentException|IllegalStateException e){android.util.Log.w("Valley","Audio unavailable",e);}
+        finally{if(track!=null)track.release();}
+    }
+}

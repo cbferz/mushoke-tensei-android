@@ -1,27 +1,20 @@
-# Mushoku Tensei: Another World
+# Долина Эфира
 
-Native Android 3D fantasy RPG prototype built with Kotlin and libGDX. Landscape orientation, third-person camera, local procedural exploration and offline-first gameplay.
+Одиночная офлайн-RPG от третьего лица для Android. Новая версия сохраняет идентификатор приложения и переносит часть прогресса из прежнего прототипа. Интерфейс на русском языке.
 
-## Implemented
+## Первые минуты
 
-- Third-person camera with drag orbit and pinch zoom.
-- Procedural local terrain chunks with deterministic placement and distance-based unloading.
-- Touch joystick, keyboard movement, sprint and jump.
-- Basic obstacle collision.
-- Protective Aether Ward ability with mana regeneration and cooldown.
-- Guide NPC, three collectible Aether Seeds and a short starter quest.
-- Local save data for position, mana, collected items and quest state.
-- Day/night lighting cycle and rotating local weather states.
-- Optional OGG ambience loader; no audio is bundled by default.
+Спуститесь к старому мосту. Справа перед ним парит кристалл. Слева у берега можно поговорить с Мирой. За мостом, у торговых рядов, Эльмар покупает кристаллы и продаёт зелья. В роще к западу от моста живут лисы тумана. Красное кольцо предупреждает об ударе. Щит действует четыре секунды.
 
-## Build
+На карте можно поставить метку. Три древних камня усиливают чары. Для приготовления зелья нужны две веточки мяты. В сумке также можно потратить три кристалла на усиление атаки. Обязательных заданий нет.
 
-See [BUILD.md](BUILD.md) for local build instructions, APK paths and GitHub Actions setup.
+## Возможности тестовой версии
 
-## Controls
+- Одна бесшовная долина диаметром 100 метров, шесть местностей, жилой посад, мельница, река, мост и руины.
+- Шесть жителей, восемь противников, костры, тайники, перемещаемые ящики, смена времени суток и четыре состояния погоды.
+- Авторские модели окружения и жителей, анимация скелета предоставленной модели героя, динамические тени, оригинальный синтез звука.
+- Локальные сохранения, выбор детализации, ограничение частоты кадров до 30 или 60. Фактическая частота зависит от устройства.
 
-See [docs/CONTROLS.md](docs/CONTROLS.md).
+Здания осматриваются снаружи. Дальний замок и горы служат фоном. При первом переносе старого сохранения герой появляется у моста. Для переноса нужны прежний идентификатор пакета, подпись и данные приложения.
 
-## License and third-party notices
-
-See [LICENSE](LICENSE) and [LICENSES.md](LICENSES.md). The repository contains original placeholder geometry and code; no commercial game assets, soundtrack or character models are bundled.
+[Управление](docs/CONTROLS.md) · [Сборка](BUILD.md) · [Архитектура](docs/ARCHITECTURE.md) · [Источники и лицензии](LICENSES.md)

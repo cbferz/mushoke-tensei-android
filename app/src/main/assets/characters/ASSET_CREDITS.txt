@@ -1,31 +1,10 @@
-AETHER VALLEY — CHARACTER ASSET NOTES
+Rudeus Greyrat - Mushoku Tensei
+Author in embedded asset.extras: pamogss
+https://sketchfab.com/pamogss
+https://sketchfab.com/3d-models/rudeus-greyrat-mushoku-tensei-c6769b0bed5d4a8c913e64a573187a60
+CC BY 4.0 as declared in the file
+https://creativecommons.org/licenses/by/4.0/
 
-Rudeus Greyrat
-Source page: https://sketchfab.com/3d-models/rudeus-greyrat-mushoku-tensei-ccd835f6963b4a20b97315ce2e50bdd2
-Creator: oimoyu
-License shown on the source page: Creative Commons Attribution (CC BY).
-Required attribution: "Rudeus Greyrat - Mushoku Tensei" by oimoyu, used under CC BY.
-The model is a fan-made model, not an official asset.
-
-Runtime path expected by the game:
-  app/src/main/assets/characters/rudeus.glb
-
-The repository currently contains the loader and this attribution note, but does not
-contain the model binary. Sketchfab's official download flow requires an authenticated
-Sketchfab account and a download request. Do not use a re-upload from an unknown source.
-After obtaining the model through its creator's authorized download, export/convert it
-to GLB if necessary and place it at the path above. Keep this attribution with the asset.
-
-The app gracefully uses its built-in adventurer model if rudeus.glb is absent.
-
-OPTIONAL CAST SLOTS
-
-The runtime also recognizes these optional local GLB files:
-  characters/roxy.glb       — Roxy Migurdia
-  characters/sylphie.glb    — Sylphiette
-  characters/eris.glb       — Eris Boreas Greyrat
-
-These files are NOT included in this repository. Add only files you have obtained
-with permission and whose licenses allow inclusion and redistribution in an APK.
-Add each creator, source URL, exact license, and required attribution above before
-shipping. If a file is absent or invalid, the built-in NPC remains available.
+The project owner supplied this GLB in the repository. The binary and embedded
+atlas are unmodified. At runtime the game remaps joints, scales the mesh,
+animates the skeleton and applies custom lighting. No endorsement is implied.

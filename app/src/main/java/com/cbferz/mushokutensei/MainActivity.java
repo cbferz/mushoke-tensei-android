@@ -1,0 +1,192 @@
+package com.cbferz.mushokutensei;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.*;
+import android.opengl.GLSurfaceView;
+import android.opengl.GLUtils;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.*;
+import android.widget.*;
+import java.util.Map;
+import java.io.*;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+public final class MainActivity extends Activity implements GLSurfaceView.Renderer,Render.Source,Choreographer.FrameCallback {
+    private static final String SAVE="valley_v3";
+    private final Object lock=new Object();
+    private final Controls input=new Controls();
+    private Game game;
+    private GLSurfaceView surface;
+    private Overlay hud;
+    private Render renderer;
+    private Soundscape audio;
+    private volatile boolean ready;
+    private long previous,requested,savedAt;
+    private int width,height;
+    private TextView status;
+    private int keys;
+
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        SharedPreferences store=getSharedPreferences(SAVE,MODE_PRIVATE);
+        game=Progress.decode((store.contains("schema")?store:getSharedPreferences("aether_valley_save_v2",MODE_PRIVATE)).getAll());
+        FrameLayout root=new FrameLayout(this);
+        surface=new GLSurfaceView(this);
+        surface.setEGLContextClientVersion(3);surface.setEGLConfigChooser(8,8,8,8,24,0);
+        surface.setPreserveEGLContextOnPause(true);surface.setRenderer(this);
+        surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+        root.addView(surface);hud=new Overlay();root.addView(hud);
+        status=new TextView(this);status.setBackgroundColor(Hud.INK);status.setGravity(Gravity.CENTER);
+        status.setTextColor(Hud.GOLD);status.setTextSize(23);status.setText("Долина Эфира   ·   Загрузка мира…");
+        root.addView(status);setContentView(root);immersive();
+    }
+    private void immersive(){
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);if(focused)immersive();
+    }
+    @Override protected void onResume(){
+        super.onResume();surface.onResume();audio=new Soundscape();audio.start();
+        previous=0;requested=0;Choreographer.getInstance().postFrameCallback(this);
+    }
+    @Override protected void onPause(){
+        Choreographer.getInstance().removeFrameCallback(this);
+        synchronized(lock){keys=0;input.release(game);if(game.screen==Game.Screen.PLAY)game.show(Game.Screen.PAUSE);save();}
+        surface.onPause();if(audio!=null){audio.stop();audio=null;}super.onPause();
+    }
+    @Override public void onBackPressed(){
+        synchronized(lock){
+            if(game.screen==Game.Screen.TITLE){finish();return;}
+            input.release(game);game.back();hud.ui.count=0;hud.invalidate();
+        }
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        int key=event.getKeyCode();
+        if(!ready||event.getAction()==KeyEvent.ACTION_MULTIPLE)return super.dispatchKeyEvent(event);
+        boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
+        synchronized(lock){
+            if(key==KeyEvent.KEYCODE_ESCAPE){
+                if(down&&event.getRepeatCount()==0)onBackPressed();
+                return true;
+            }
+            if(game.screen!=Game.Screen.PLAY)return super.dispatchKeyEvent(event);
+            int mask=0,action=0;
+            switch(key){
+                case KeyEvent.KEYCODE_W:case KeyEvent.KEYCODE_DPAD_UP:mask=1;break;
+                case KeyEvent.KEYCODE_S:case KeyEvent.KEYCODE_DPAD_DOWN:mask=2;break;
+                case KeyEvent.KEYCODE_A:case KeyEvent.KEYCODE_DPAD_LEFT:mask=4;break;
+                case KeyEvent.KEYCODE_D:case KeyEvent.KEYCODE_DPAD_RIGHT:mask=8;break;
+                case KeyEvent.KEYCODE_SHIFT_LEFT:case KeyEvent.KEYCODE_SHIFT_RIGHT:mask=16;break;
+                case KeyEvent.KEYCODE_SPACE:action=Game.JUMP;break;
+                case KeyEvent.KEYCODE_E:action=Game.TAKE;break;
+                case KeyEvent.KEYCODE_F:action=Game.CAST;break;
+                case KeyEvent.KEYCODE_Q:action=Game.WARD;break;
+                default:return super.dispatchKeyEvent(event);
+            }
+            if(mask!=0){
+                keys=down?keys|mask:keys&~mask;
+                float x=((keys&8)>>3)-((keys&4)>>2),y=(keys&1)-((keys&2)>>1);
+                float k=Math.max(1,Math3.len(x,y));game.stickX=x/k;game.stickY=y/k;game.sprint=(keys&16)!=0;
+            }else if(down&&event.getRepeatCount()==0)game.action(action);
+            return true;
+        }
+    }
+    private void save(){
+        SharedPreferences.Editor e=getSharedPreferences(SAVE,MODE_PRIVATE).edit();
+        for(Map.Entry<String,Object> item:Progress.encode(game).entrySet()){
+            String k=item.getKey();Object v=item.getValue();
+            if(v instanceof Boolean)e.putBoolean(k,(Boolean)v);
+            if(v instanceof Integer)e.putInt(k,(Integer)v);
+            if(v instanceof Float)e.putFloat(k,(Float)v);
+            if(v instanceof Long)e.putLong(k,(Long)v);
+        }
+        e.apply();game.dirty=false;savedAt=SystemClock.uptimeMillis();
+    }
+    @Override public void doFrame(long now){
+        Choreographer.getInstance().postFrameCallback(this);
+        if(!ready)return;
+        synchronized(lock){
+            if(now-requested<(game.fast?15000000L:31500000L))return;
+            requested=now;
+            if(game.screen!=Game.Screen.PLAY)keys=0;
+            if(game.dirty||game.started&&SystemClock.uptimeMillis()-savedAt>15000)save();
+            if(audio!=null){audio.enabled=game.sound;if(game.sfx!=0){audio.effect=game.sfx;game.sfx=0;}}
+            hud.invalidate();
+        }
+        surface.requestRender();
+    }
+    @Override public byte[] read(String file)throws IOException{
+        try(InputStream in=getAssets().open(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            return out.toByteArray();
+        }
+    }
+    @Override public void atlas(byte[] raw){
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inScaled=false;options.inPreferredConfig=Bitmap.Config.ARGB_8888;
+        Bitmap image=BitmapFactory.decodeByteArray(raw,0,raw.length,options);
+        if(image==null)throw new IllegalArgumentException("Invalid atlas");
+        GLUtils.texImage2D(android.opengl.GLES30.GL_TEXTURE_2D,0,image,0);image.recycle();
+    }
+    @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
+        ready=false;
+        try{
+            renderer=new Render(this,game.world);previous=0;ready=true;
+            runOnUiThread(()->status.setVisibility(View.GONE));
+        }catch(IOException|RuntimeException e){
+            android.util.Log.e("Valley","Loading failed",e);
+            runOnUiThread(()->{status.setText("Ошибка загрузки мира\n"+e.getMessage());status.setVisibility(View.VISIBLE);});
+        }
+    }
+    @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;}
+    @Override public void onDrawFrame(GL10 gl){
+        if(!ready||width<1||height<1)return;
+        long now=System.nanoTime();
+        synchronized(lock){
+            game.advance(previous==0?0:Math.min(.15f,(now-previous)*1e-9f));previous=now;
+            renderer.width=width;renderer.height=height;renderer.frame(game);
+        }
+    }
+    final class Overlay extends View {
+        final CanvasHud ui=new CanvasHud();float sx,sy,k=1;
+        Overlay(){super(MainActivity.this);setClickable(true);}
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+            super.onSizeChanged(w,h,ow,oh);
+            float ratio=Math.min(1,Math.min(1600f/Math.max(1,w),900f/Math.max(1,h)));
+            surface.getHolder().setFixedSize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)));
+        }
+        @Override protected void onDraw(Canvas c){
+            if(!ready)return;
+            int left=0,right=0,top=0,bottom=0;
+            if(android.os.Build.VERSION.SDK_INT>=28&&getRootWindowInsets()!=null){
+                DisplayCutout cut=getRootWindowInsets().getDisplayCutout();
+                if(cut!=null){left=cut.getSafeInsetLeft();right=cut.getSafeInsetRight();top=cut.getSafeInsetTop();bottom=cut.getSafeInsetBottom();}
+            }
+            int w=getWidth()-left-right,h=getHeight()-top-bottom;
+            k=Math.min(h/720f,w/1120f);if(k<=0)return;
+            sx=left;sy=top+(h-720*k)*.5f;
+            c.save();c.translate(sx,sy);c.scale(k,k);ui.canvas=c;
+            synchronized(lock){ui.draw(game,w/k);}
+            ui.canvas=null;c.restore();
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            if(!ready||k<=0)return true;
+            int a=e.getActionMasked(),i=e.getActionIndex();
+            synchronized(lock){
+                if(a==MotionEvent.ACTION_CANCEL)input.release(game);
+                else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)input.up(game,e.getPointerId(i));
+                else if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN)
+                    game=input.down(game,ui,e.getPointerId(i),(e.getX(i)-sx)/k,(e.getY(i)-sy)/k);
+                else if(a==MotionEvent.ACTION_MOVE)for(int j=0;j<e.getPointerCount();j++)
+                    input.move(game,e.getPointerId(j),(e.getX(j)-sx)/k,(e.getY(j)-sy)/k);
+            }
+            invalidate();return true;
+        }
+    }
+}

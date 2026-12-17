@@ -101,3 +101,14 @@ Validation:
 
 ================================
 END OF SHARED NOTES
+
+[2026-12-17 | ChatGPT | rewrite/aether-valley]
+Observation:
+- New Android Java / OpenGL ES 3 renderer, simulation, controls and Canvas UI on a separate branch from e83aef1. The pending feature branches were inspected and remain independent.
+- The GLB now lives in assets/characters. Its embedded creator and source differ from the legacy attribution note. The binary is unchanged.
+Risk / reason:
+- Hero depends on the pinned GLB layout. Keep v3 site IDs stable. Device-specific rendering, lifecycle and frame pacing still need physical testing.
+Files / symbols:
+- See docs/ARCHITECTURE.md, docs/CONTROLS.md and BUILD.md for the module map and test commands.
+Validation:
+- Local JVM checks and offscreen ES 3 renders on Mesa. Match the GitHub Actions run to its specific head SHA when validating an APK.

@@ -1,18 +1,18 @@
-# Controls
+# Управление
 
-## Touch
-- Left virtual joystick: move relative to camera direction.
-- Drag the right side of the screen: orbit the third-person camera.
-- Pinch with two fingers or use mouse wheel: zoom.
-- JUMP: jump while grounded.
-- RUN: hold to sprint.
-- USE: collect nearby Aether Seeds or talk to the valley guide.
-- WARD: spend mana to activate a short-lived protective visual ward.
+Двигайте стик слева. Для бега отведите его до края или удерживайте кнопку со стрелкой над ним. Чтобы осмотреться, проведите по свободной части экрана. Сведите или разведите два пальца для изменения расстояния до героя.
 
-## Keyboard (desktop testing)
-- WASD or arrow keys: move.
-- Shift: sprint.
-- Space: jump.
-- Escape / Back: return to the main menu.
+| Значок | Действие |
+| --- | --- |
+| Искра | Выстрел вперёд с наведением на ближайшего противника. Стоит 12 маны |
+| Щит | Защита на 4 секунды за 25 маны. Повторно доступна через 9 секунд |
+| Стрелка вверх | Прыжок |
+| Ладонь | Подобрать предмет, поговорить или отдохнуть у костра |
+| Склянка | Выпить зелье, если здоровье неполное |
+| Карта | Отметить доступное место и увидеть направление и расстояние |
+| Сумка | Проверить запасы, приготовить зелье или усилить чары |
+| Пауза | Продолжить, изменить настройки или сохранить игру и выйти в меню |
 
-The prototype uses placeholder collision and interaction radii. These are intended for iteration, not final gameplay tuning.
+При подключённой клавиатуре доступны WASD, стрелки и Shift для движения, пробел для прыжка, E для взаимодействия, F для атаки и Q для щита. Кнопка «Назад» закрывает панели или открывает паузу.
+
+Прогресс записывается локально каждые 15 секунд, при важных событиях и сворачивании приложения. «Новая игра» запрашивает подтверждение перед заменой сохранения.

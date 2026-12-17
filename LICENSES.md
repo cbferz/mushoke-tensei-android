@@ -1,16 +1,7 @@
-# Licenses and notices
+# Credits
 
-## Project source
-Original source code and original placeholder geometry in this repository are offered under the MIT License in `LICENSE`.
+Original code, shader materials, scenery, villagers, creatures, interface and synthesized sound in this rewrite are covered by the project [license](LICENSE). Fonts come from the Android system.
 
-## Runtime dependency
-- libGDX 1.13.1: Apache License 2.0. Upstream project and license: https://github.com/libgdx/libgdx
+The player uses the [repository-supplied GLB](app/src/main/assets/characters/rudeus.glb). The binary's embedded metadata credits [pamogss](https://sketchfab.com/pamogss) for [Rudeus Greyrat - Mushoku Tensei](https://sketchfab.com/3d-models/rudeus-greyrat-mushoku-tensei-c6769b0bed5d4a8c913e64a573187a60) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original binary is packaged intact. The game changes the pose, animation, lighting, bone palette and scale at runtime. See the [bundled attribution](app/src/main/assets/characters/ASSET_CREDITS.txt).
 
-## Android build tooling
-- Android Gradle Plugin and Android SDK components are build tools, not bundled game content. Review the applicable Google license terms for your local SDK installation.
-
-## Art, audio and trademarks
-- No third-party character models, commercial game textures, music or sound effects are bundled.
-- The current environment and character visuals are procedural placeholder geometry authored for this prototype.
-- Optional ambience may be added only when redistribution rights are confirmed; record the file, creator/source and license here.
-- “Mushoku Tensei” is used as a project/fan-prototype identifier. This repository is not affiliated with or endorsed by the original rights holders. Do not add copyrighted franchise assets without permission.
+The previous asset note named a different Sketchfab model. The credits above follow the actual binary used here. This is a private fan prototype. The model metadata does not establish rights to the underlying franchise. Review those rights before external distribution.

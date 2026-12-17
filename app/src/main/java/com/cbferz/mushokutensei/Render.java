@@ -1,0 +1,192 @@
+package com.cbferz.mushokutensei;
+
+import java.io.IOException;
+import java.nio.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static android.opengl.GLES30.*;
+import static com.cbferz.mushokutensei.Math3.*;
+import static com.cbferz.mushokutensei.Scenery.*;
+
+/** ES 3.0 renderer. All GPU objects belong to one context, rebuilt after context loss. */
+final class Render {
+    interface Source {byte[] read(String file) throws IOException;void atlas(byte[] encoded);}
+    static final int SHADOW_SIZE=1024;
+    private static final class Program {
+        final int id;
+        final HashMap<String,Integer> locations=new HashMap<>();
+        Program(String vert,String frag){
+            id=glCreateProgram();int v=compile(GL_VERTEX_SHADER,vert),f=compile(GL_FRAGMENT_SHADER,frag);
+            glAttachShader(id,v);glAttachShader(id,f);glLinkProgram(id);
+            glDeleteShader(v);glDeleteShader(f);
+            int[] ok={0};glGetProgramiv(id,GL_LINK_STATUS,ok,0);
+            if(ok[0]==0)throw new IllegalStateException(glGetProgramInfoLog(id));
+        }
+        static int compile(int type,String source){
+            int shader=glCreateShader(type);glShaderSource(shader,source);glCompileShader(shader);
+            int[] ok={0};glGetShaderiv(shader,GL_COMPILE_STATUS,ok,0);
+            if(ok[0]==0)throw new IllegalStateException(glGetShaderInfoLog(shader));
+            return shader;
+        }
+        int loc(String key){
+            Integer i=locations.get(key);
+            if(i==null){i=glGetUniformLocation(id,key);locations.put(key,i);}
+            return i;
+        }
+        void value(String key,float f){glUniform1f(loc(key),f);}
+        void vec(String key,float x,float y,float z){glUniform3f(loc(key),x,y,z);}
+        void matrix(String key,float[] m){glUniformMatrix4fv(loc(key),1,false,m,0);}
+    }
+    static final class Tile {
+        int buffer,count,layer;float x,z;
+    }
+    final ArrayList<Tile> tiles=new ArrayList<>();
+    final Mesh dynamic=new Mesh(96000);
+    final int[] names=new int[5];
+    final Program sky,world,avatar,depth,heroDepth;
+    final Hero hero;
+    ByteBuffer staging;
+    float[] vp,shadow,skyRotation;
+    float eyeX,eyeY,eyeZ,dirX,dirZ,sunX,sunY,sunZ,day,cloud,r,g,b,mist,aspect;
+    int width=1,height=1;
+    boolean title;
+    Render(Source src,Valley valley)throws IOException{
+        String vertex=shader(src,"world.vert"),frag=shader(src,"world.frag"),z=shader(src,"depth.frag");
+        String rig=vertex.replace("#version 300 es","#version 300 es\n#define HERO");
+        world=new Program(vertex,frag);avatar=new Program(rig,frag);sky=new Program(shader(src,"sky.vert"),shader(src,"sky.frag"));
+        depth=new Program(vertex,z);heroDepth=new Program(rig,z);
+        hero=new Hero(src.read("characters/rudeus.glb"));
+        glGenTextures(2,names,0);glGenFramebuffers(1,names,2);glGenBuffers(2,names,3);
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,names[0]);
+        src.atlas(hero.png);glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,names[1]);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,SHADOW_SIZE,SHADOW_SIZE,0,GL_DEPTH_COMPONENT,GL_UNSIGNED_INT,null);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
+        glBindFramebuffer(GL_FRAMEBUFFER,names[2]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,names[1],0);
+        glDrawBuffers(1,new int[]{GL_NONE},0);glReadBuffer(GL_NONE);
+        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("Shadow map unavailable");
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glBindBuffer(GL_ARRAY_BUFFER,names[3]);glBufferData(GL_ARRAY_BUFFER,hero.vertices.remaining(),hero.vertices,GL_STATIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,names[4]);glBufferData(GL_ELEMENT_ARRAY_BUFFER,hero.indices.remaining(),hero.indices,GL_STATIC_DRAW);
+        new Scenery().bake(valley,this::upload);
+        int[] tmp=new int[1];glGenBuffers(1,tmp,0);stream=tmp[0];
+        glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);glEnableVertexAttribArray(2);
+        glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
+    }
+    final int stream;
+    String shader(Source src,String path)throws IOException{
+        return new String(src.read("shaders/"+path),UTF_8).replace("#include_noise",new String(src.read("shaders/noise.glsl"),UTF_8));
+    }
+    void buffer(Mesh m,int id,int usage){
+        int n=m.count*Mesh.BYTES;
+        if(staging==null||staging.capacity()<n)staging=Hero.direct(n+n/2);
+        staging.clear();staging.put(m.data.array(),0,n);staging.flip();
+        glBindBuffer(GL_ARRAY_BUFFER,id);glBufferData(GL_ARRAY_BUFFER,n,staging,usage);
+    }
+    void upload(Mesh m,float x,float z,int layer){
+        Tile tile=new Tile();tile.x=x;tile.z=z;tile.layer=layer;tile.count=m.count;
+        int[] tmp=new int[1];glGenBuffers(1,tmp,0);tile.buffer=tmp[0];
+        buffer(m,tile.buffer,GL_STATIC_DRAW);tiles.add(tile);
+    }
+    void camera(Game game){
+        title=game.screen==Game.Screen.TITLE||game.screen==Game.Screen.RESET
+          ||(game.screen==Game.Screen.HELP||game.screen==Game.Screen.SETTINGS)&&game.origin==Game.Screen.TITLE;
+        float yaw=title?.045f*sin(game.skyTime*.17):game.yaw,tilt=title?.02f:game.pitch;
+        float range=title?3.16f:game.zoom,tx=title?.52f:game.x,ty=title?1.09f:game.y+1.06f,tz=title?13:game.z;
+        dirX=sin(yaw);dirZ=-cos(yaw);
+        float dx=-dirX*cos(tilt),dz=-dirZ*cos(tilt),dy=sin(tilt);
+        for(float t=.54f;t<range;t+=.16f){
+            float a=tx+dx*t,b=ty+dy*t,c=tz+dz*t;
+            if(game.obscured(a,b,c)||b<Valley.ground(a,c)+.27f){range=Math.max(.56f,t-.16f);break;}
+        }
+        eyeX=tx+dx*range;eyeY=ty+dy*range;eyeZ=tz+dz*range;
+        aspect=width/(float)height;
+        float fov=title?.94f:1.03f;
+        float[] proj=perspective(fov,aspect,.065f,195);
+        vp=mul(proj,view(eyeX,eyeY,eyeZ,yaw,tilt));
+        float[] rot=mul(ry(-yaw),rx(-tilt));
+        skyRotation=new float[]{rot[0]/proj[0],rot[1]/proj[0],rot[2]/proj[0],rot[4]/proj[5],rot[5]/proj[5],rot[6]/proj[5],rot[8],rot[9],rot[10]};
+        float hour=title?9.6f:game.day,phase=(hour-6)*TAU/24;
+        day=ease((sin(phase)+.17f)*3.2f);
+        float elevation=.34f+Math.abs(sin(phase))*.77f,azimuth=.87f+.72f*cos(phase);
+        sunX=-sin(azimuth)*cos(elevation);sunY=sin(elevation);sunZ=cos(azimuth)*cos(elevation);
+        float[] ortho=id();ortho[0]=ortho[5]=1/25f;ortho[10]=-.015f;
+        shadow=mul(ortho,view(tx,ty,tz,azimuth,elevation));
+        cloud=title||game.weather==0?0:game.weather==2?1:.64f;
+        float dusk=(1-sat(Math.abs(sin(phase))*3))*day;
+        r=.095f+day*.69f+dusk*.23f-cloud*.12f*day;
+        g=.15f+day*.746f-dusk*.19f-cloud*.16f*day;
+        b=.29f+day*.67f-dusk*.36f-cloud*.15f*day;
+        mist=(!title&&game.weather==1)?.0015f:.000095f+cloud*.00013f;
+    }
+    void prepare(Program p,Game game,boolean z){
+        glUseProgram(p.id);p.value("time",game.skyTime);p.matrix("vp",z?shadow:vp);
+        if(z)return;
+        p.matrix("lightVP",shadow);
+        Game.Bolt active=null;
+        for(Game.Bolt bolt:game.bolts)if(bolt.life>0){active=bolt;break;}
+        if(active!=null&&!title)p.vec("spell",active.x,active.y,active.z);
+        else p.vec("spell",0,-100,0);
+        p.vec("sun",sunX,sunY,sunZ);p.vec("eye",eyeX,eyeY,eyeZ);p.vec("air",r,g,b);
+        p.vec("actor",title?1.69f:game.x,0,title?13:game.z);
+        p.value("day",day);p.value("cloud",cloud);p.value("mist",mist);
+        p.value("flash",title?0:sat(game.hit*3));p.value("shadows",game.detail?1:0);
+        glUniform1i(p.loc("depthMap"),1);glUniform1i(p.loc("atlas"),0);
+    }
+    void draw(int id,int count){
+        glBindBuffer(GL_ARRAY_BUFFER,id);
+        glVertexAttribPointer(0,3,GL_FLOAT,false,Mesh.BYTES,0);
+        glVertexAttribPointer(1,3,GL_FLOAT,false,Mesh.BYTES,12);
+        glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,true,Mesh.BYTES,24);
+        glDrawArrays(GL_TRIANGLES,0,count);
+    }
+    void scene(Game game,boolean z){
+        prepare(z?depth:world,game,z);
+        for(int i=0;i<tiles.size();i++){
+            Tile t=tiles.get(i);
+            float x=t.x-eyeX,d=t.z-eyeZ,dist=len(x,d);
+            if(t.layer==SKYLINE){if(z)continue;}
+            else {
+                if(z&&dist>44)continue;
+                if(!z&&(x*dirX+d*dirZ < -20||dist>(game.detail?98:73)))continue;
+                if(t.layer==DETAIL&&(z||dist>(game.detail?25:14)))continue;
+                float lod=game.detail?39:25;
+                if(t.layer==CANOPY&&dist>lod||t.layer==SILHOUETTE&&dist<=lod)continue;
+            }
+            draw(t.buffer,t.count);
+        }
+        draw(stream,dynamic.count);
+        Program p=z?heroDepth:avatar;prepare(p,game,z);
+        p.matrix("model",hero.model);glUniformMatrix4fv(p.loc("bones[0]"),14,false,hero.palette,0);
+        glBindBuffer(GL_ARRAY_BUFFER,names[3]);
+        glEnableVertexAttribArray(3);glEnableVertexAttribArray(4);
+        glVertexAttribPointer(0,3,GL_FLOAT,false,Hero.STRIDE,0);
+        glVertexAttribPointer(1,3,GL_FLOAT,false,Hero.STRIDE,12);
+        glVertexAttribPointer(2,2,GL_FLOAT,false,Hero.STRIDE,24);
+        glVertexAttribPointer(3,4,GL_UNSIGNED_BYTE,false,Hero.STRIDE,32);
+        glVertexAttribPointer(4,4,GL_FLOAT,false,Hero.STRIDE,36);
+        glDrawElements(GL_TRIANGLES,Hero.INDICES,GL_UNSIGNED_SHORT,0);
+        glDisableVertexAttribArray(3);glDisableVertexAttribArray(4);
+    }
+    void frame(Game game){
+        camera(game);hero.animate(game,title);dynamic.clear();
+        Actors.build(dynamic,game,title);buffer(dynamic,stream,GL_STREAM_DRAW);
+        if(game.detail){
+            glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glBindFramebuffer(GL_FRAMEBUFFER,names[2]);
+            glClear(GL_DEPTH_BUFFER_BIT);glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.5f,2);
+            scene(game,true);glDisable(GL_POLYGON_OFFSET_FILL);glBindFramebuffer(GL_FRAMEBUFFER,0);
+        }
+        glViewport(0,0,width,height);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        prepare(sky,game,false);glUniformMatrix3fv(sky.loc("orientation"),1,false,skyRotation,0);
+        glDrawArrays(GL_TRIANGLES,0,3);
+        scene(game,false);
+    }
+}

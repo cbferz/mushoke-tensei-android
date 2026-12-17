@@ -1,0 +1,74 @@
+package com.cbferz.mushokutensei;
+
+import static com.cbferz.mushokutensei.Game.Screen.*;
+import static com.cbferz.mushokutensei.Hud.*;
+import static com.cbferz.mushokutensei.Math3.*;
+
+/** Each contact owns a role until release. A button can never steal a camera drag. */
+final class Controls {
+    private int stick=-1,run=-1,look=-1,pinch=-1;
+    private float oldX,oldY,span;
+    void release(Game g){stick=run=look=pinch=-1;g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
+    void up(Game g,int id){
+        if(id==run){run=-1;g.sprint=false;}
+        if(id==stick){stick=-1;g.autoRun=false;g.stickX=g.stickY=0;}
+        if(id==look){look=pinch=-1;}
+        if(id==pinch)pinch=-1;
+    }
+    void axis(Game g,float x,float y){
+        float a=x-154,b=552-y,d=len(a,b);
+        float v=sat((d-8)/61)/Math.max(d,1);
+        g.autoRun=d>=95;g.stickX=a*v;g.stickY=b*v;
+    }
+    void move(Game g,int id,float x,float y){
+        if(id==stick)axis(g,x,y);
+        if(id==look){
+            if(pinch<0){
+                g.yaw=(g.yaw+(x-oldX)*.005f)%TAU;
+                g.pitch=clamp(g.pitch+(y-oldY)*.004f,-.15f,1.15f);
+            }
+            oldX=x;oldY=y;
+        }
+        if(id==pinch){
+            float next=len(x-oldX,y-oldY);
+            g.zoom=clamp(g.zoom+(span-next)*.015f,2.25f,8.5f);span=next;
+        }
+    }
+    Game down(Game g,Hud ui,int id,float x,float y){
+        int action=ui.find(x,y);
+        if(action==0){
+            if(g.screen!=PLAY)return g;
+            if(x<275&&y>430&&stick<0){stick=id;axis(g,x,y);}
+            else if(look<0){look=id;oldX=x;oldY=y;}
+            else if(pinch<0){pinch=id;span=len(x-oldX,y-oldY);}
+            return g;
+        }
+        Game.Screen prev=g.screen;
+        switch(action){
+            case START:g.show(PLAY);g.dirty=true;break;
+            case PAUSE_GAME:g.show(PAUSE);break;
+            case BACK:g.back();break;
+            case OPEN_MAP:g.show(MAP);break;
+            case OPEN_BAG:g.show(BAG);break;
+            case SETTINGS_BTN:g.show(SETTINGS);break;
+            case HELP_BTN:g.show(HELP);break;
+            case HOME:g.show(TITLE);break;
+            case NEW:g.show(RESET);break;
+            case CONFIRM:
+                Game fresh=new Game();fresh.detail=g.detail;fresh.fast=g.fast;fresh.sound=g.sound;
+                g=fresh;g.show(PLAY);g.dirty=true;break;
+            case AUDIO:g.sound=!g.sound;g.dirty=true;break;
+            case QUALITY:g.detail=!g.detail;g.dirty=true;break;
+            case FPS:g.fast=!g.fast;g.dirty=true;break;
+            case MAP_MARK:
+                float a=(x-ui.mapX)/ui.mapK,b=(y-ui.mapY)/ui.mapK;
+                if(g.world.blocked(a,b,.32f)){g.note("Выбери доступное место");break;}
+                g.wx=a;g.wz=b;g.waypoint=true;g.dirty=true;g.show(PLAY);break;
+            case UNMARK:g.waypoint=false;g.dirty=true;break;
+            case SPRINT:run=id;g.sprint=true;break;
+            default:g.action(action);
+        }
+        if(g.screen!=prev){release(g);ui.count=0;}
+        return g;
+    }
+}
