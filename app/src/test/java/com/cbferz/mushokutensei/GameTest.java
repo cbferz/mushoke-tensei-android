@@ -18,4 +18,6 @@ public class GameTest {
     @Test public void adventure(){Checks.adventure();}
     @Test public void maze(){Checks.maze();}
     @Test public void runes(){Checks.runes();}
+    @Test public void steel(){Checks.steel();}
+    @Test public void duels(){Checks.duels();}
 }

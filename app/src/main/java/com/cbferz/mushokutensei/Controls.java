@@ -6,10 +6,11 @@ import static com.cbferz.mushokutensei.Math3.*;
 
 /** Each contact owns a role until release. A button can never steal a camera drag. */
 final class Controls {
-    private int stick=-1,run=-1,look=-1,pinch=-1,magic=-1;
+    private int stick=-1,run=-1,look=-1,pinch=-1,magic=-1,sword=-1;
     private float oldX,oldY,span;
-    void release(Game g){stick=run=look=pinch=magic=-1;g.aim.cancel();g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
+    void release(Game g){stick=run=look=pinch=magic=sword=-1;g.blade.cancel();g.aim.cancel();g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
     void up(Game g,int id){
+        if(id==sword){sword=-1;g.blade.release();}
         if(id==magic){magic=-1;g.aim.release();}
         if(id==run){run=-1;g.sprint=false;}
         if(id==stick){stick=-1;g.autoRun=false;g.stickX=g.stickY=0;}
@@ -22,10 +23,12 @@ final class Controls {
         g.autoRun=d>=95;g.stickX=a*v;g.stickY=b*v;
     }
     void move(Game g,int id,float x,float y){
+        if(id==sword)g.blade.steer(x,y);
         if(id==magic)g.aim.steer(x,y);
         if(id==stick)axis(g,x,y);
         if(id==look){
             if(pinch<0){
+                if(g.duel.here())g.duel.manual=1.5f;
                 g.yaw=(g.yaw+(x-oldX)*.005f)%TAU;
                 g.pitch=clamp(g.pitch+(y-oldY)*.004f,g.j.free()||g.j.first?-1.35f:-.15f,1.15f);
             }
@@ -79,8 +82,11 @@ final class Controls {
             case Book.OPEN:b.open();break;
             case Book.TRAIN:Guild.talk(g,false);break;
             case Book.TEAM:Guild.talk(g,true);break;
+            case Game.MELEE:
+                if(sword<0&&!g.aim.held){sword=id;g.blade.press(x,y);}break;
+            case Atlas.ARENA:g.j.go(Journey.DUEL);break;
             case Game.CAST:
-                if(!g.aim.held){magic=id;g.aim.start(x,y);}break;
+                if(!g.aim.held&&!g.blade.held){magic=id;g.aim.start(x,y);}break;
             case START:g.show(PLAY);g.dirty=true;break;
             case PAUSE_GAME:g.show(PAUSE);break;
             case BACK:g.back();break;

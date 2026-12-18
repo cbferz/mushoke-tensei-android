@@ -125,3 +125,7 @@ Validation:
 [2026-12-18 | ChatGPT | rewrite/aether-valley 1.3]
 - Atlas opens from the location badge. Journey swaps expedition enemies while retaining the valley. Keep Ledger fields, rune IDs, JSON schema 4 and snapshot restoration compatible. The parallel package ends in .chronicles.
 - Ran 1,964 assertions including path reachability, inheritance and save round trips, 252 book assignments, 54,000 simulation steps and normal/charged rendering of all 84 spells in Mesa ES 3.2. Android document picker and phone performance need a device check.
+
+[2026-12-18 | ChatGPT | rewrite/aether-valley 1.4]
+- Steel and Flame adds the optional Citadel, sword gestures, school infusion, CC0 materials and a high-detail post pass. Keep the two texture array sizes and paired layer order in sync with Render.MATERIALS. Parallel package .steel reads exported 1.3 files.
+- Ran 2,066 JVM checks. Mesa ES 3.2 previews and simulation are desktop checks. Test Android file picker, frame pacing and GPU memory on a device.

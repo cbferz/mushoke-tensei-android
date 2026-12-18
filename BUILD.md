@@ -8,11 +8,11 @@ gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
 The test APK is `app/build/outputs/apk/debug/app-debug.apk` with package `com.cbferz.mushokutensei.debug`. It targets Android 7.0 or later with OpenGL ES 3.0. No asset fetch step, NDK or network permission is needed by the game. Gradle resolves its build dependencies and JUnit during an uncached build.
 
-Run `bash scripts/check.sh` with a JDK for the Android-independent tests. The twelve JUnit tests call the same checks.
+Run `bash scripts/check.sh` with a JDK for the Android-independent tests. The eighteen JUnit tests call the same checks.
 
 ## CI
 
-The Android APK workflow builds the rewrite branch, main and pull requests into main. It runs tests, checks packaged resources byte for byte, verifies the APK signature and uploads `mushoke-tensei-debug` for 14 days. The workflow also builds a parallel test install with `gradle --no-daemon -Pstandalone :app:assembleDebug` after uploading the first artifact. The second artifact, `aether-chronicles-parallel`, has package `com.cbferz.mushokutensei.chronicles` and independent progress. Both build commands use the same local output path. The optional emulator job runs only when selected in a manual workflow dispatch. Review menu and gameplay screenshots separately from compilation results.
+The Android APK workflow builds the rewrite branch, main and pull requests into main. It runs tests, checks packaged resources byte for byte, verifies the APK signature and uploads `mushoke-tensei-debug` for 14 days. The workflow also builds a parallel test install with `gradle --no-daemon -Pstandalone :app:assembleDebug` after uploading the first artifact. The second artifact, `aether-steel-parallel`, has package `com.cbferz.mushokutensei.steel` and independent progress. Both build commands use the same local output path. The optional emulator job runs only when selected in a manual workflow dispatch. Review menu and gameplay screenshots separately from compilation results.
 
 ## Signing
 

@@ -3,7 +3,8 @@ precision highp float;
 #include_noise
 in vec2 uv;
 uniform vec3 sun,air;
-uniform float realm,time,day,cloud;
+uniform sampler2D dome;
+uniform float shadows,realm,time,day,cloud;
 uniform mat3 orientation;
 out vec4 color;
 void main(){
@@ -20,6 +21,9 @@ void main(){
     c+=stars*(1.-day);
     vec3 clouds=mix(vec3(.16,.19,.32),mix(vec3(.73,.84,.96),vec3(1.,.992,.92),smoothstep(.51,.68,n)),day);
     c=mix(c,clouds*(1.-cloud*.2),coverage*.97);
+    float phi=atan(d.x*sun.z-d.z*sun.x,d.x*sun.x+d.z*sun.z);
+    vec3 photo=texture(dome,vec2(.595+phi*.159155+time*.00024,.5-asin(clamp(d.y,-.999,.999))*.31831)).rgb;
+    c=mix(c,photo,day*(1.-cloud*.75)*smoothstep(-.03,.095,d.y));
     if(realm==1.&&d.y<0.){
         vec2 q=d.xz/max(.06,-d.y)*1.8+time*.018;
         float t=noise(q)*.65+noise(q*3.)*.25+noise(q*9.)*.1;
@@ -33,5 +37,6 @@ void main(){
         c+=curtain*vec3(.12,.95,.77)+step(.996,hash(floor(d.xy*231.)))*.85;
     }
     if(realm==5.)c=air;
-    color=vec4(c,1.);
+    if(realm==9.)c=mix(vec3(.87,.41,.19),vec3(.16,.11,.21),smoothstep(.0,.6,d.y))*(.62+c*.52);
+    color=vec4(c,1.-shadows);
 }

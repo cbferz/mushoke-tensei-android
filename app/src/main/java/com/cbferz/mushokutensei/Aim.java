@@ -40,7 +40,7 @@ final class Aim {
     }
     Aim(Game game){g=game;}
     void start(float u,float v){
-        if(held||g.screen!=Game.Screen.PLAY||g.battle.roll>0)return;
+        if(held||g.blade.held||g.screen!=Game.Screen.PLAY||g.battle.roll>0)return;
         target=-1;held=true;time=0;manual=false;hit=null;
         fromX=lastX=u;fromY=lastY=v;edgeX=edgeY=0;
         elevation=clamp(.17f-g.pitch,-1.45f,1.45f)-.036f;

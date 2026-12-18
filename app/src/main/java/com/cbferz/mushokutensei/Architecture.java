@@ -13,9 +13,9 @@ final class Architecture {
         float angle=z>5?PI:z<-22?0:x>0?-PI/2:PI/2;
         m.frame(x,y,z,angle,1);
         m.mat=Mesh.STONE;m.box(0,.02f,0,5.25f,1.22f,4.96f,ROCK);
-        m.mat=PLAIN;m.box(0,2.1f,0,5,3.8f,4.8f,plaster);
+        m.mat=PLASTER;m.box(0,2.1f,0,5,3.8f,4.8f,plaster);
         for(int sign:new int[]{-1,1}){
-            float d=sign*2.41f;
+            float d=sign*2.41f;m.mat=PLASTER;
             m.tri(-2.5f,4,d,2.5f,4,d,0,6.65f,d,plaster);
             m.mat=WOOD;
             for(int k=-2;k<=2;k++)m.box(1.2f*k,4.03f+(2-Math.abs(k))*.54f,d,.13f,.24f+(2-Math.abs(k))*1.13f,.18f,OAK);

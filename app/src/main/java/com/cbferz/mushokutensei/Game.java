@@ -10,6 +10,8 @@ final class Game {
     static final String[] WEATHER={"Ясно","Туман","Дождь","Облачно"};
     static final float STEP=1/60f;
     final Valley world=new Valley();
+    final Blade blade=new Blade(this);
+    final Duel duel=new Duel(this);
     final Journey j=new Journey(this);
     final Aim aim=new Aim(this);
     final Battle battle=new Battle(this);
@@ -64,7 +66,7 @@ final class Game {
     int damage(){return 26+power*7+level()*2+j.staff*4;}
     void show(Screen s){
         if(s==Screen.HELP||s==Screen.SETTINGS)origin=screen;
-        aim.cancel();aim.focus=0;screen=s;stickX=stickY=0;sprint=autoRun=false;hintTime=0;
+        blade.cancel();aim.cancel();aim.focus=0;screen=s;stickX=stickY=0;sprint=autoRun=false;hintTime=0;
         if(s==Screen.PLAY){started=true;updateFocus();}
         else if(started)dirty=true;
     }
@@ -155,11 +157,11 @@ final class Game {
         float dt=STEP;time+=dt;day=(day+dt/30)%24;weatherTimer-=dt;
         if(weatherTimer<=0){weather=(weather+1)%WEATHER.length;weatherTimer=weather==2?50:90;}
         ward-=dt;wardCd-=dt;castCd-=dt;hit-=dt;cast-=dt;reach-=dt;landed-=dt;
-        j.tick(dt);aim.tick(dt);battle.tick(dt);
+        blade.tick(dt);duel.follow(dt);duel.impact-=dt;duel.fall-=dt;j.tick(dt);aim.tick(dt);battle.tick(dt);
         mana=Math.min(capacity(),mana+dt*(battle.surge>0?13:5)*(1+(capacity()-100)*.005f));
         boolean running=sprint||autoRun;
         float speed=j.speed()*(running?6:3.3f)*(battle.haste>0?1.52f:1)*(battle.chill>0?.48f:1);
-        if(battle.roll>0)speed=0;
+        if(battle.roll>0)speed=0;else if(blade.held)speed*=.54f;
         float vx=stickX*cos(yaw)+stickY*sin(yaw),vz=stickX*sin(yaw)-stickY*cos(yaw);
         float xStart=x,zStart=z;float nx=x+vx*speed*dt,nz=z+vz*speed*dt;
         if(!blocked(nx,z,.32f))x=nx;
@@ -167,7 +169,7 @@ final class Game {
         if(j.area==0)stepCrates(dt);
         if(j.aerial()&&j.transport==0&&!aim.held)facing=PI-yaw;
         float movement=len(vx,vz);
-        if(!(j.aerial()&&j.transport==0)&&!aim.held&&movement>.02f&&cast<=0&&battle.roll<=0&&battle.slash<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
+        if(!(j.aerial()&&j.transport==0)&&!aim.held&&!blade.held&&movement>.02f&&cast<=0&&battle.roll<=0&&battle.slash<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
         float travel=len(x-xStart,z-zStart);
         float moving=Math.min(movement,travel/Math.max(.001f,speed*dt));
         pace+=((battle.roll>0?0:moving)*(running?1.35f:1)-pace)*.17f;
@@ -210,6 +212,7 @@ final class Game {
             }
             float d=len(f.x-x,f.z-z);
             if(d>28||enemyDt==0||f.freeze>0){f.speed=0;continue;}
+            if(duel.here()){duel.update(f,d,enemyDt);continue;}
             boolean angry=d<10||f.hp<f.maxHp();
             float tx=angry?x:f.homeX+sin(time*.43+f.homeZ)*2,tz=angry?z:f.homeZ+cos(time*.43+f.homeZ)*2;
             f.angle=(float)Math.atan2(tx-f.x,tz-f.z);f.speed=0;
@@ -235,7 +238,7 @@ final class Game {
             }
         }
         if(health<=0){
-            aim.cancel();battle.poison=battle.scorch=battle.chill=0;battle.roll=0;
+            aim.cancel();blade.travel();battle.poison=battle.scorch=battle.chill=0;battle.roll=0;
             if(battle.revive>0){battle.revive=0;health=80;ward=4;note("Второе сердце");return;}
             if(j.area!=0)j.go(0);
             x=0;z=13;y=floor(x,z);dy=0;health=100;mana=capacity();ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}

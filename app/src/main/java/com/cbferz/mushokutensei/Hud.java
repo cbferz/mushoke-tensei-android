@@ -7,8 +7,8 @@ import static com.cbferz.mushokutensei.Valley.*;
 
 /** Shared logical pixels for artwork and touch targets. Only the UI thread owns this object. */
 abstract class Hud {
-    static final int PAPER=0xfffff5db, GOLD=0xffffd78b, HALO=0x75ffdd94, DARK=0xf3132230,
-        GLASS=0xb7162637, SEA=0xff87ecda, DIM=0xffbcced2, INK=0xff162331, RED=0xffff8067;
+    static final int PAPER=0xfffff5db, GOLD=0xffffd499, HALO=0x85e2b875, DARK=0xf8111823,
+        GLASS=0xb3131c28, SEA=0xff84e5ef, DIM=0xffbcced2, INK=0xff162331, RED=0xffff8067;
     static final int START=20,PAUSE_GAME=21,OPEN_MAP=22,OPEN_BAG=23,BACK=24,SETTINGS_BTN=25,HELP_BTN=26,
         HOME=27,NEW=28,CONFIRM=29,AUDIO=30,QUALITY=31,FPS=32,MAP_MARK=33,SPRINT=34,UNMARK=35;
     static final int[][] ICONS={
@@ -59,8 +59,8 @@ abstract class Hud {
     }
     void btn(int id,String name,float x,float y,float width,boolean primary){
         int fg=primary?INK:PAPER;
-        rect(x-width/2,y-31,width,62,9,primary?GOLD:0xff35495a);
-        rect(x-width/2+2,y-29,width-4,58,8,primary?0xfff3ce89:0xff203645);
+        rect(x-width/2,y-31,width,62,9,primary?GOLD:0xff716455);
+        rect(x-width/2+2,y-29,width-4,58,8,primary?0xfff3ce89:0xff202c39);
         if(primary){diamond(x-width/2+26,y,6,INK);diamond(x+width/2-26,y,6,INK);}
         center(name,x,y,23,fg);zone(id,x,y,width/2,34);
     }
@@ -96,16 +96,16 @@ abstract class Hud {
             case SETTINGS:
                 panel("Настройки",720,514);
                 option("Звуки долины",g.sound?"Вкл":"Выкл",AUDIO,287);
-                option("Тени и растительность",g.detail?"Высокие":"Низкие",QUALITY,382);
+                option("Детализация мира",g.detail?"Высокие":"Низкие",QUALITY,382);
                 option("Частота кадров",g.fast?"60 кадров/с":"30 кадров/с",FPS,477);break;
             case HELP:
                 panel("Управление",900,606);
-                String[] a={"Движение","Обзор","Гримуар","Ячейки I–IV","Магия","Клинок","Уклонение","Ладонь","Тренировка"};
+                String[] a={"Движение","Обзор","Атлас","Заклинания","Магия","Меч","Жест мечом","Защита","Сила клинка"};
                 String[] b={"Стик слева. Для бега отведи его до края","Веди пальцем, двумя меняй масштаб",
-                    "Книга вверху. Выбери чары и ячейку","Касайся ячеек внизу, чтобы менять чары",
-                    "Зажми, веди прицел и отпусти для выстрела","Значок меча. Стиль выбирается в книге",
-                    "Бирюзовая стрелка над атакой — перекат","Говори, учись, собирай ресурсы и отдыхай",
-                    "Сбей три кристалла в кольцах над мостом"};
+                    "Название места вверху открывает порталы","В книге выбери чары и ячейку I–IV",
+                    "Зажми, прицелься и отпусти. Меч получит стихию","Касание — удар. Удержание — блок и заряд",
+                    "Вверх — выпад, вбок — вихрь, вниз — волна","Нажми меч перед ударом, отпусти для ответа",
+                    "Заполни шкалу слева и заряди меч до конца"};
                 for(int i=0;i<a.length;i++){text(a[i],mid-392,201+49*i,22,GOLD);text(b[i],mid-197,201+49*i,22,PAPER);}
                 break;
         }
@@ -126,12 +126,13 @@ abstract class Hud {
         for(int s:Actors.SIDES){line(x+s*37,119,x+s*128,119,1,HALO);diamond(x+s*133,119,4,GOLD);}
         line(x,67,x,99,2,GOLD);line(x,138,x,167,2,GOLD);
         label("Долина Эфира",x,222,65,PAPER,1,true);
-        center("Х  Р  О  Н  И  К  И      М  И  Р  О  В",x,282,18,GOLD);
+        center("С  Т  А  Л  Ь      И      П  Л  А  М  Я",x,282,18,GOLD);
         btn(START,g.started?"Продолжить":"Войти в долину",x,383,374,true);
         if(g.started)btn(NEW,"Новая игра",x,460,374,false);
         btn(SETTINGS_BTN,"Настройки",x,g.started?537:460,374,false);
         btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
-        text("AETHER VALLEY     /     1.3",42,685,16,DIM);
+        btn(Atlas.ARENA,"Турнир в Цитадели",w-230,668,369,false);
+        text("AETHER VALLEY     /     1.4",42,685,16,DIM);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);
@@ -148,7 +149,7 @@ abstract class Hud {
         rect(x,y,width,10,5,0xbf081721);if(v>0)rect(x,y,width*sat(v),10,5,color);
     }
     void controls(Game g){
-        if(g.hit>0)fade(w*.3f,0x77de3322,0x00de3322);
+        if(g.hit>0&&!g.detail)fade(w*.3f,0x77de3322,0x00de3322);
         rect(30,26,318,90,20,GLASS);diamond(79,71,34,GOLD);center(""+g.level(),79,70,26,GOLD);
         bar(129,52,146,g.health/100,0xffff8169);bar(129,82,119,g.mana/g.capacity(),SEA);
         center(""+(int)g.health,308,57,19,PAPER);center((int)g.mana+"/"+g.capacity(),297,87,17,SEA);
@@ -157,7 +158,7 @@ abstract class Hud {
         rect(mid-151,24,302,76,23,GLASS);
         label("Атлас  ›  "+place,mid,48,21,PAPER,1,true);zone(Atlas.OPEN,mid,62,151,38);
         int minute=(int)(g.day*60)%60;
-        center((int)g.day+":"+(minute<10?"0":"")+minute+"   ·   "+WEATHER[g.weather],mid,78,18,GOLD);
+        center(g.duel.here()?"Поединок  "+(g.duel.level+1)+"  /  4":(int)g.day+":"+(minute<10?"0":"")+minute+"   ·   "+WEATHER[g.weather],mid,78,18,GOLD);
         if(g.waypoint){
             float a=(float)Math.atan2(g.wx-g.x,g.z-g.wz)-g.yaw;
             rect(mid-68,108,136,44,22,DARK);
@@ -172,9 +173,33 @@ abstract class Hud {
         float nearest=g.j.area==0?12:21;Fox focus=null;
         for(Fox f:g.foxes){float d=len(f.x-g.x,f.z-g.z);if(f.hp>0&&d<nearest){focus=f;nearest=d;}}
         if(focus!=null){
-            rect(mid-124,163,248,58,18,GLASS);
+            rect(mid-142,163,284,58,12,GLASS);
+            if(g.duel.here()&&g.duel.wind>0){
+                float progress=1-g.duel.wind/g.duel.length;
+                rect(mid-142,110,284,47,10,DARK);
+                center(Duel.ATTACK[g.duel.move]+(g.duel.wind<.24f?"  ·  Блок!":""),mid,129,20,g.duel.wind<.24f?GOLD:RED);
+                bar(mid-124,143,248,progress,RED);
+            }
             center(focus.ritual>0?"Выйди из круга!":focus.wind>0?"Удар! Подними щит":g.j.foe(focus),mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
             bar(mid-96,199,192,focus.hp/focus.maxHp(),RED);
+        }
+        Blade sword=g.blade;
+        if(sword.lastTime>0){
+            float d=1-sword.lastTime/.69f;
+            center("−"+sword.lastDamage,mid+75,327-49*d,31,0xb3000000);
+            center("−"+sword.lastDamage,mid+74,325-49*d,31,0xff000000|sword.lastColor);
+        }
+        if(!g.j.free()&&!g.j.sandbox){
+            rect(38,124,300,42,12,GLASS);
+            text(sword.imbue>0?Grimoire.SCHOOL[sword.school]+"  "+(int)Math.ceil(sword.imbue)+" с":Blade.WEAPONS[g.battle.style]+"  +"+sword.rank,53,144,18,0xff000000|sword.tint());
+            bar(206,139,112,sword.focus/100,sword.ready()?SEA:GOLD);
+            if(sword.ready())center("Зажми меч",260,144,16,INK);
+        }
+        if(sword.held){
+            rect(mid-190,460,380,72,16,DARK);
+            String next=sword.riposte>0?"Контратака":sword.ready()&&sword.power()>.95f?"Звёздный раскол":
+                sword.direction==0&&sword.power()<.34f?"Блок  ·  ↑  ↔  ↓":Blade.MOVES[sword.direction];
+            center(next,mid,484,22,GOLD);bar(mid-160,506,320,sword.power(),SEA);
         }
         circle(154,552,94,0,0x4c0f2335);circle(154,552,94,2,0x99ffe7b0);circle(154,552,70,1,0x77ffe7b0);
         float sx=154+g.stickX*68,sy=552-g.stickY*68;

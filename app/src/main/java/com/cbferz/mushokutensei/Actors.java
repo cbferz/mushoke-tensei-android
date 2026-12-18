@@ -155,7 +155,8 @@ final class Actors {
     static void build(Mesh m,Game g,boolean title){
         float t=g.skyTime,x=title?0:g.x,z=title?13:g.z;
         m.game=title?null:g;
-        if(!title&&g.j.area!=0)Isles.draw(m,g);
+        if(!title&&g.duel.here())Sanctum.court(m,g);
+        else if(!title&&g.j.area!=0)Isles.draw(m,g);
         else{
             mill(m,true,t);
             for(int i=0;i<g.world.sites.size();i++){
@@ -212,7 +213,15 @@ final class Actors {
                 m.ring(p.x,p.y,p.z,size*1.29f,.038f,12,color);
                 m.oval(p.x+cos(a)*size*1.4f,p.y,p.z+sin(a)*size*1.4f,.078f,.078f,.078f,5,color);
             }
-            m.mat=GLOW;
+            m.mat=EMBER;
+            if(g.detail){
+                float spin=t*(8+p.spin*5);
+                for(int i=1;i<=9;i++){
+                    float a=spin+i*1.72f,d=.009f*i,r=size*(.81f-i*.068f);
+                    float u=p.x-p.vx*d+cos(a)*size,v=p.y-p.vy*d+sin(a)*size,w=p.z-p.vz*d;
+                    m.oval(u,v,w,r,r,r,4,i%3==0?0xffefcb:color);
+                }
+            }
             m.beam(p.x,p.y,p.z,p.x-p.vx*.085f,p.y-p.vy*.085f,p.z-p.vz*.085f,size*.82f,.015f,6,color);
         }
         for(Game.Spark p:g.sparks)if(p.life>0){

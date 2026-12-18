@@ -43,8 +43,11 @@ jobs:
           set -eu
           apk=app/build/outputs/apk/debug/app-debug.apk
           unzip -tq "$apk"
-          for entry in characters/rudeus.glb atlas/sky.jpg atlas/deep.jpg atlas/song.jpg shaders/world.vert shaders/world.frag shaders/sky.frag shaders/noise.glsl; do
+          for entry in characters/rudeus.glb atlas/sky.jpg atlas/deep.jpg atlas/song.jpg surfaces/sky.jpg shaders/finish.frag shaders/world.vert shaders/world.frag shaders/sky.frag shaders/noise.glsl; do
             unzip -p "$apk" "assets/$entry" | cmp - "app/src/main/assets/$entry"
+          done
+          for src in app/src/main/assets/surfaces/*.webp; do
+            unzip -p "$apk" "assets/surfaces/$(basename "$src")" | cmp - "$src"
           done
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose --print-certs "$apk"
@@ -64,15 +67,18 @@ jobs:
           gradle --no-daemon -Pstandalone :app:assembleDebug
           apk=app/build/outputs/apk/debug/app-debug.apk
           unzip -tq "$apk"
+          for src in app/src/main/assets/surfaces/*.webp; do
+            unzip -p "$apk" "assets/surfaces/$(basename "$src")" | cmp - "$src"
+          done
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose --print-certs "$apk"
           sha256sum "$apk"
-          grep -q 'com.cbferz.mushokutensei.chronicles' app/build/outputs/apk/debug/output-metadata.json
+          grep -q 'com.cbferz.mushokutensei.steel' app/build/outputs/apk/debug/output-metadata.json
 
       - name: Upload parallel install
         uses: actions/upload-artifact@v4
         with:
-          name: aether-chronicles-parallel
+          name: aether-steel-parallel
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

@@ -8,6 +8,8 @@ final class Ledger {
     static void write(Game g,Map<String,Object> m){
         Journey j=g.j;
         m.put("area",j.area);
+        m.put("tournament",g.duel.level);m.put("trophies",g.duel.wins);
+        m.put("blade",g.blade.rank);m.put("focus",g.blade.focus);
         m.put("j.depth",j.depth);
         m.put("j.books",j.books);
         m.put("j.year",j.year);
@@ -62,7 +64,9 @@ final class Ledger {
     }
     static void read(Game g,Map<String,?> m){
         Journey j=g.j;
-        int area=(int)num(m,"area",0,0,8);
+        int area=(int)num(m,"area",0,0,9);
+        g.duel.level=(int)num(m,"tournament",0,0,3);g.duel.wins=amount(m,"trophies",0);
+        g.blade.rank=(int)num(m,"blade",0,0,4);g.blade.focus=num(m,"focus",0,0,100);
         j.depth=(int)num(m,"j.depth",j.depth,1,3);
         j.books=(int)num(m,"j.books",j.books,0,7);
         j.year=(int)num(m,"j.year",j.year,1,999999);
@@ -122,7 +126,7 @@ final class Ledger {
             float yaw=g.yaw,pitch=g.pitch,alt=j.altitude;
             boolean first=j.first,flight=j.flight,started=g.started;int mount=j.transport;
             g.x=j.returnX;g.z=j.returnZ;j.go(area);
-            j.flight=flight;j.altitude=alt;j.first=first;j.transport=mount;
+            j.flight=flight&&area!=Journey.DUEL&&area!=Journey.HALL&&area!=Journey.RUINS;j.altitude=alt;j.first=first;j.transport=mount;
             float a=num(m,"x",g.x,-54,54),b=num(m,"z",g.z,-54,54);
             if(!j.solid(a,b,.32f)){g.x=a;g.z=b;}
             for(int i=0;i<g.foxes.length;i++){

@@ -29,7 +29,11 @@ void main(){
     rgb=paint.rgb;
     tex=vec2(0.);
     kind=int(paint.w*255.+.5);
-    if(kind==2||kind==7)pos.x+=.057*sin(time*1.7+pos.z*.77+pos.y*3.+pos.x*.61);
+    if(kind==2||kind==7){
+        float gust=sin(time*2.17+pos.z*.77+pos.y*3.+pos.x*.61);
+        pos.x+=(kind==7?.056:.089)*gust;
+        pos.z+=.034*sin(pos.x*3.+time*2.3);
+    }
 #endif
     shadow=lightVP*vec4(pos,1.);
     gl_Position=vp*vec4(pos,1.);

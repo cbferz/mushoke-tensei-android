@@ -144,7 +144,8 @@ final class Book {
             wrap(h,Battle.STYLE_INFO[i],cx-126,366,254,21,DIM);
             h.btn(STYLE_ID+i,i==g.battle.style?"Выбрано":"Выбрать",cx,497,236,i==g.battle.style);
         }
-        h.center("Клинок расходует выносливость. Рывок позволяет уклониться от удара.",h.mid,616,22,GOLD);
+        h.center("Коснись для удара или удерживай для блока. Заклинание заряжает меч своей стихией.",h.mid,609,20,GOLD);
+        h.center("На кнопке меча проведи вверх для выпада, вбок для вихря, вниз для волны.",h.mid,647,19,SEA);
     }
     static void toolbar(Hud h,Game g){
         Battle b=g.battle;float w=h.w,x=h.mid;
@@ -193,7 +194,7 @@ final class Book {
                 }
             }
         }
-        h.circle(w-246,488,43,0,GLASS);h.circle(w-246,488,43,2,GOLD);blade(h,w-246,488,b.slashCd>0?DIM:GOLD);h.zone(Game.MELEE,w-246,488,48,48);
+        h.circle(w-246,488,43,0,GLASS);h.circle(w-246,488,43,g.blade.held?5:2,0xff000000|g.blade.tint());blade(h,w-246,488,b.slashCd>0?DIM:0xff000000|g.blade.tint());h.zone(Game.MELEE,w-246,488,48,48);
         h.orb(Game.ROLL,9,w-166,380,36,SEA,b.rollCd<=0&&b.stamina>=22);
         h.bar(129,103,146,b.stamina/100,0xfff2c160);
         if(b.combineLeft>0&&b.previousSchool>=0){
@@ -204,10 +205,10 @@ final class Book {
                 b.regen>0?"Исцеление":b.revive>0?"Второе сердце":b.haste>0?"Попутный ветер":b.immune>0?"Иммунитет":
                 b.bless>0?"Клятва рассвета":b.armor>0?"Панцирь маны":b.surge>0?"Перелив маны":b.summon>0?ALL[b.pet+63].name:null;
         if(effect!=null){
-            h.rect(30,128,280,42,17,GLASS);h.center(effect,170,149,20,b.poison>0||b.chill>0||b.scorch>0?RED:SEA);
+            h.rect(38,171,300,42,14,GLASS);h.center(effect,188,192,20,b.poison>0||b.chill>0||b.scorch>0?RED:SEA);
         }
         if(b.ally>=6&&g.j.area==0){
-            h.rect(30,179,280,41,17,GLASS);h.center("Спутник  ·  "+Guild.NAMES[b.ally-6],170,199,20,GOLD);
+            float row=effect==null?192:238;h.rect(38,row-20,300,41,14,GLASS);h.center("Спутник  ·  "+Guild.NAMES[b.ally-6],188,row,20,GOLD);
         }
     }
 }

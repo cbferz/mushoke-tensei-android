@@ -406,8 +406,67 @@ public final class Checks {
             ticks(g,75);
         }
     }
+    static void steel(){
+        for(int width:new int[]{1120,1280,1600})for(int kind=0;kind<4;kind++){
+            Game g=play();Controls c=new Controls();Layout ui=new Layout();ui.draw(g,width);
+            float x=width-246;int y=488;
+            c.down(g,ui,0,154,480);
+            c.down(g,ui,2,x,y);ticks(g,35);
+            expect(g.blade.held&&g.pace>0,"guard while moving");
+            c.move(g,2,x+(kind==2?93:0),y+(kind==1?-86:kind==3?87:0));c.up(g,2);
+            expect(!g.blade.held&&g.blade.move==kind&&g.blade.burst>0,"gesture");
+            expect(g.spent==12&&g.blade.imbue>0,"auto infusion");
+            ticks(g,50);c.down(g,ui,7,x,y);c.release(g);c.up(g,7);
+            expect(g.blade.burst<=0&&g.spent==12&&!g.blade.held,"pointer cancel");
+        }
+        Game g=play();g.j.go(Journey.DUEL);Fox f=g.foxes[0];f.z=g.z-2;
+        g.blade.press(0,0);ticks(g,9);g.battle.incoming(f);
+        expect(g.health==100&&g.blade.riposte>0&&g.blade.focus==38,"parry timing");
+        g.blade.release();expect(f.hp<f.maxHp()-30&&g.blade.riposte==0,"riposte");
+        ticks(g,70);g.blade.press(0,0);ticks(g,25);g.battle.incoming(f);
+        expect(g.battle.stamina<91&&g.health==100,"guard stamina");
+        g.blade.cancel();g.blade.focus=100;g.blade.special(Blade.SPIN,1);
+        expect(g.blade.shock>0&&g.blade.focus<100,"ultimate");
+        for(int i=0;i<12;i++){
+            g=play();g.j.go(Journey.DUEL);f=g.foxes[0];f.z=g.z-2;
+            g.blade.infuse(i,8);g.battle.strike();
+            expect(f.hp<f.maxHp()-18&&g.blade.lastDamage>0,"element "+i);
+        }
+        g=play();g.battle.assign(0,7);g.action(CAST);
+        expect(g.blade.imbue>=9&&g.blade.school==1,"cast transfers water");
+        f=g.foxes[0];g.blade.hit(f,3,false);g.blade.infuse(4,8);g.blade.hit(f,3,false);
+        expect(f.freeze>2,"water and ice");
+    }
+    static void duels(){
+        Controls c=new Controls();Layout ui=new Layout();Game g=new Game();
+        ui.draw(g,1280);c.down(g,ui,1,1050,668);
+        expect(g.duel.here()&&g.screen==PLAY,"tournament shortcut");
+        Mesh mesh=new Mesh();
+        for(int i=0;i<4;i++){
+            expect(g.duel.level==i&&g.foxes.length==1,"next opponent");
+            Fox f=g.foxes[0];ticks(g,85);
+            expect(g.duel.wind>0,"warning before attack");mesh.clear();Actors.build(mesh,g,false);
+            expect(mesh.count<96000&&mesh.count>4500,"court budget "+mesh.count);
+            ticks(g,69);expect(g.health<100&&g.blocked(15,0,.32f),"opening attack and fence");
+            g.battle.damage(f,f.maxHp()*.56f,0);ticks(g,2);
+            expect(g.duel.enraged,"phase two");
+            g.battle.damage(f,9999,0);
+            expect(g.blade.rank==i+1&&g.duel.wins==i+1,"temper steel");
+            Game h=Progress.decode(Progress.encode(g));
+            expect(h.duel.here()&&h.duel.wins==i+1&&h.blade.rank==i+1&&h.foxes[0].hp==0,"persist trophy");
+            g.j.use();
+        }
+        expect(g.duel.level==0&&g.blade.rank==4,"replay");
+        g.j.use();expect(g.j.area==0&&g.foxes.length==DENS.length,"exit tournament");
+        Map<String,Object> m=Progress.encode(g);
+        for(String k:new String[]{"focus","blade","trophies","tournament"})m.remove(k);
+        Game old=Progress.decode(m);
+        expect(old.gold==g.gold&&old.blade.rank==0&&old.duel.wins==0,"v1.3 optional fields");
+        m.put("tournament",99);m.put("blade",999);m.put("focus",Float.NaN);
+        old=Progress.decode(m);expect(old.duel.level==3&&old.blade.rank==4&&old.blade.focus==0,"corrupt sword save");
+    }
     public static void main(String[] args) throws java.io.IOException {
-        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();
+        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();
         System.out.println("Passed "+checks+" checks.");
     }
 }

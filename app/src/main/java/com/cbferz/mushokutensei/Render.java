@@ -11,7 +11,7 @@ import static com.cbferz.mushokutensei.Scenery.*;
 
 /** ES 3.0 renderer. All GPU objects belong to one context, rebuilt after context loss. */
 final class Render {
-    interface Source {byte[] read(String file) throws IOException;void atlas(byte[] encoded);}
+    interface Source {byte[] read(String file) throws IOException;void atlas(byte[] encoded);void decode(byte[] encoded,int side,ByteBuffer pixels);}
     static final int SHADOW_SIZE=1024;
     private static final class Program {
         final int id;
@@ -44,7 +44,59 @@ final class Render {
     final ArrayList<Tile> tiles=new ArrayList<>();
     final Mesh dynamic=new Mesh(96000);
     final int[] names=new int[5];
-    final Program sky,world,avatar,depth,heroDepth;
+    final Program sky,world,avatar,depth,heroDepth,finish;
+    final int[] photos=new int[3],target=new int[3];
+    int screenWidth,screenHeight;
+    boolean usable;
+    static final String[] MATERIALS={"meadow","cobble","lichen_rock","castle_wall","old_tiles","planks","slates","bark"};
+    void materials(Source src)throws IOException{
+        glGenTextures(3,photos,0);
+        ByteBuffer pixels=Hero.direct(512*512*4);
+        for(int bank=0;bank<2;bank++){
+            int side=512>>bank,first=bank==0?0:5,count=bank==0?5:3;
+            glActiveTexture(GL_TEXTURE0+2+bank);
+            glBindTexture(GL_TEXTURE_2D_ARRAY,photos[bank]);
+            glTexStorage3D(GL_TEXTURE_2D_ARRAY,10-bank,GL_RGBA8,side,side,count*2);
+            for(int i=0;i<count*2;i++){
+                String name=MATERIALS[first+i/2]+(i%2==0?"_color":"_normal")+".webp";
+                pixels.clear();src.decode(src.read("surfaces/"+name),side,pixels);
+                pixels.rewind();
+                glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,0,i,side,side,1,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+            }
+            glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+        }
+        glActiveTexture(GL_TEXTURE0+4);glBindTexture(GL_TEXTURE_2D,photos[2]);
+        src.atlas(src.read("surfaces/sky.jpg"));glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    }
+    void resize(){
+        if(screenWidth==width&&screenHeight==height)return;
+        screenWidth=width;screenHeight=height;
+        glBindFramebuffer(GL_FRAMEBUFFER,target[2]);
+        for(int i=0;i<2;i++){
+            int filter=i==0?GL_LINEAR:GL_NEAREST;
+            glActiveTexture(GL_TEXTURE0+5+i);glBindTexture(GL_TEXTURE_2D,target[i]);
+            glTexImage2D(GL_TEXTURE_2D,0,i==0?GL_RGBA8:GL_DEPTH_COMPONENT24,width,height,0,
+                i==0?GL_RGBA:GL_DEPTH_COMPONENT,i==0?GL_UNSIGNED_BYTE:GL_UNSIGNED_INT,null);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,filter);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,filter);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            glFramebufferTexture2D(GL_FRAMEBUFFER,i==0?GL_COLOR_ATTACHMENT0:GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,target[i],0);
+        }
+        usable=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+    }
+    void present(Game game){
+        glBindFramebuffer(GL_FRAMEBUFFER,0);glDisable(GL_DEPTH_TEST);
+        glUseProgram(finish.id);
+        glUniform1i(finish.loc("scene"),5);glUniform1i(finish.loc("depth"),6);
+        finish.vec("pixel",1f/width,1f/height,aspect);
+        finish.value("impact",title?0:sat(game.hit*3));
+        finish.value("day",day);
+        glDrawArrays(GL_TRIANGLES,0,3);glEnable(GL_DEPTH_TEST);
+    }
     final Hero hero;
     ByteBuffer staging;
     float[] vp,shadow,skyRotation;
@@ -56,6 +108,9 @@ final class Render {
         String rig=vertex.replace("#version 300 es","#version 300 es\n#define HERO");
         world=new Program(vertex,frag);avatar=new Program(rig,frag);sky=new Program(shader(src,"sky.vert"),shader(src,"sky.frag"));
         depth=new Program(vertex,z);heroDepth=new Program(rig,z);
+        finish=new Program(shader(src,"sky.vert"),shader(src,"finish.frag"));
+        materials(src);
+        glGenTextures(2,target,0);glGenFramebuffers(1,target,2);
         hero=new Hero(src.read("characters/rudeus.glb"));
         glGenTextures(2,names,0);glGenFramebuffers(1,names,2);glGenBuffers(2,names,3);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,names[0]);
@@ -102,6 +157,10 @@ final class Render {
         float yaw=title?.045f*sin(game.skyTime*.17):game.yaw,tilt=title?.02f:game.pitch;
         float range=title?3.16f:game.zoom,tx=title?.52f:game.x,ty=title?1.09f:game.y+1.06f-.26f*sat((3.44f-game.zoom)/1.15f),tz=title?13:game.z;
         Aim aim=game.aim;
+        if(!title&&game.duel.here()&&!game.j.first){
+            float offset=.73f*(1-ease(aim.focus));
+            tx+=cos(yaw)*offset;tz+=sin(yaw)*offset;ty+=.26f;
+        }
         if(!title&&aim.focus>0){
             float blend=ease(aim.focus);
             tilt+=(-aim.elevation-tilt)*blend;
@@ -128,6 +187,10 @@ final class Render {
         if(!title&&game.j.first&&game.screen!=Game.Screen.DIALOG){
             tx=game.x;ty=game.y+(game.j.crouch?1.13f:1.55f);tz=game.z;range=.04f;
         }
+        if(!title&&!aim.held&&game.blade.shake>0){
+            float k=game.blade.shake*.115f;
+            yaw+=k*sin(game.time*127);tilt+=k*cos(game.time*91);
+        }
         dirX=sin(yaw);dirZ=-cos(yaw);
         float dx=-dirX*cos(tilt),dz=-dirZ*cos(tilt),dy=sin(tilt);
         for(float t=.54f;t<range;t+=.16f){
@@ -146,17 +209,18 @@ final class Render {
         skyRotation=new float[]{rot[0]/proj[0],rot[1]/proj[0],rot[2]/proj[0],rot[4]/proj[5],rot[5]/proj[5],rot[6]/proj[5],rot[8],rot[9],rot[10]};
         float hour=title?9.6f:game.day,phase=(hour-6)*TAU/24;
         day=ease((sin(phase)+.17f)*3.2f);
-        float elevation=.34f+Math.abs(sin(phase))*.77f,azimuth=.87f+.72f*cos(phase);
+        float elevation=.24f+Math.abs(sin(phase))*.78f,azimuth=2.76f-.62f*cos(phase);
         sunX=-sin(azimuth)*cos(elevation);sunY=sin(elevation);sunZ=cos(azimuth)*cos(elevation);
         float[] ortho=id();ortho[0]=ortho[5]=1/25f;ortho[10]=-.015f;
         shadow=mul(ortho,view(tx,ty,tz,azimuth,elevation));
         cloud=title||game.weather==0?0:game.weather==2?1:.64f;
         float dusk=(1-sat(Math.abs(sin(phase))*3))*day;
-        r=.095f+day*.69f+dusk*.23f-cloud*.12f*day;
+        r=.095f+day*.73f+dusk*.23f-cloud*.12f*day;
         g=.15f+day*.746f-dusk*.19f-cloud*.16f*day;
-        b=.29f+day*.67f-dusk*.36f-cloud*.15f*day;
+        b=.29f+day*.61f-dusk*.36f-cloud*.15f*day;
         mist=(!title&&game.weather==1)?.0015f:.000095f+cloud*.00013f;
         if(!title)switch(game.j.area){
+            case Journey.DUEL:r=.48f;g=.34f;b=.34f;day=.56f;mist=.00033f;break;
             case Journey.DEEP:r=.035f;g=.34f;b=.47f;mist=.00175f;day=.8f;break;
             case Journey.SONG:r=.21f;g=.22f;b=.45f;day=.41f;mist=.00024f;break;
             case Journey.RUINS:r=.12f;g=.1f;b=.23f;day=.49f;mist=.0016f;break;
@@ -170,15 +234,18 @@ final class Render {
         p.matrix("lightVP",shadow);
         Game.Bolt active=null;
         for(Game.Bolt bolt:game.bolts)if(bolt.life>0){active=bolt;break;}
-        int col=game.aim.held?Mesh.tint(game.battle.current().color,.26f+.21f*game.aim.charge()):active==null?0xffffff:active.spell.color;
+        boolean edge=game.blade.held||game.blade.burst>0||game.battle.slash>0&&game.blade.imbue>0;
+        int col=edge?Mesh.tint(game.blade.tint(),.28f):game.aim.held?Mesh.tint(game.battle.current().color,.26f+.21f*game.aim.charge()):active==null?0xffffff:active.spell.color;
         p.vec("radiance",(col>>16&255)/255f,(col>>8&255)/255f,(col&255)/255f);
-        if(game.aim.held&&!title)p.vec("spell",hero.hand[12],hero.hand[13],hero.hand[14]);
+        if((game.aim.held||edge)&&!title)p.vec("spell",hero.hand[12],hero.hand[13],hero.hand[14]);
         else if(active!=null&&!title)p.vec("spell",active.x,active.y,active.z);
         else p.vec("spell",0,-100,0);
         p.vec("sun",sunX,sunY,sunZ);p.vec("eye",eyeX,eyeY,eyeZ);p.vec("air",r,g,b);
-        p.vec("actor",title?1.69f:game.x,0,title?13:game.z);
+        p.vec("actor",title?1.69f:game.x,title?0:game.y,title?13:game.z);
         p.value("day",day);p.value("cloud",cloud);p.value("mist",mist);
         p.value("flash",title?0:sat(game.hit*3));p.value("shadows",game.detail?1:0);
+        p.value("rain",!title&&game.weather==2?1:0);
+        glUniform1i(p.loc("terrain"),2);glUniform1i(p.loc("timber"),3);glUniform1i(p.loc("dome"),4);
         glUniform1i(p.loc("depthMap"),1);glUniform1i(p.loc("atlas"),0);
     }
     void draw(int id,int count){
@@ -219,15 +286,17 @@ final class Render {
     }
     void frame(Game game){
         camera(game);hero.animate(game,title);dynamic.clear();
-        Actors.build(dynamic,game,title);if(!title){Effects.sword(dynamic,game,hero);Effects.charge(dynamic,game,hero);}buffer(dynamic,stream,GL_STREAM_DRAW);
+        Actors.build(dynamic,game,title);Effects.regalia(dynamic,game,title);if(!title){Effects.sword(dynamic,game,hero);Effects.charge(dynamic,game,hero);}buffer(dynamic,stream,GL_STREAM_DRAW);
         if(game.detail){
             glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glBindFramebuffer(GL_FRAMEBUFFER,names[2]);
             glClear(GL_DEPTH_BUFFER_BIT);glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.5f,2);
             scene(game,true);glDisable(GL_POLYGON_OFFSET_FILL);glBindFramebuffer(GL_FRAMEBUFFER,0);
         }
+        if(game.detail){resize();if(usable)glBindFramebuffer(GL_FRAMEBUFFER,target[2]);}
         glViewport(0,0,width,height);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
         prepare(sky,game,false);glUniformMatrix3fv(sky.loc("orientation"),1,false,skyRotation,0);
         glDrawArrays(GL_TRIANGLES,0,3);
         scene(game,false);
+        if(game.detail&&usable)present(game);
     }
 }

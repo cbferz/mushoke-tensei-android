@@ -12,3 +12,9 @@ The Android entry point uses a GLSurfaceView with an ES 3 context. The frame cal
 - Hero reads the pinned GLB from assets. Each leg has independent hip, knee and ankle pivots. A two-link solver controls stance, toe pitch and swing height. Its skin is condensed to a 15-matrix palette using the source bind-space pivots. Changing that GLB requires rechecking stream offsets, joint groups, atlas and pivots. Gradle checks its SHA-256 before packaging.
 - Controls tracks stick, sprint, orbit and pinch by pointer ID. Book shares the current pointer state for held casts and releases it on menus and cancellation. CanvasHud maps primitives to Android.
 - Tests exercise traversal, collision, economy, combat, migration, touch and mesh construction. They do not measure performance on physical devices.
+
+## Version 1.4
+
+- Blade owns the guard, elemental edge, focus and sword gesture. Duel advances the telegraphed attack for area 9. Journey handles travel and retains the valley enemy array. Sanctum builds the arena and articulated knights.
+- The optional schema 4 fields tournament, trophies, blade and focus default to zero on a 1.3 import. Temporary guard, stance and elemental buffs are cleared on travel.
+- Render binds the hero atlas, shadow map, two texture arrays (paired colour and normal layers at 512 and 256), sky panorama and two scene attachments to units 0–6. On high detail the world pass writes emissive intensity to alpha, then finish.frag uses depth and colour for contact shadows, glow and contrast. Low detail renders directly.

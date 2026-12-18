@@ -25,35 +25,116 @@ final class Effects {
             }
         }
     }
+    static void regalia(Mesh m,Game g,boolean title){
+        if(!title&&g.j.first)return;
+        float t=g.skyTime,f=title?-.55f:g.facing,run=title?0:g.pace;
+        if(!title&&g.battle.roll>0)return;
+        float low=title?0:g.j.crouch?.17f:run*.046f;
+        m.frame(title?1.69f:g.x,(title?0:g.y)-low,title?13:g.z,f,title?1:g.j.age<18?.95f:1.04f);
+        // A pleated travelling mantle. The lower rings trail the body in motion.
+        int ink=g.battle.style==0?0x972332:g.battle.style==1?0x174571:0x155451;
+        for(int i=0;i<10;i++){
+            float u=(i-5)*.2f,v=u+.2f;
+            for(int j=0;j<7;j++){
+                float a=j/7f,b=(j+1)/7f;
+                float r=.216f+.118f*a,q=.216f+.118f*b;
+                float z=-.179f-a*(.13f+run*.28f+.042f*sin(3*t+a*6));
+                float w=-.179f-b*(.13f+run*.28f+.042f*sin(3*t+b*6));
+                float y=1.332f-a*.91f,h=1.332f-b*.91f;
+                float dx=.022f*cos(i*2.7+t*.71),dz=.022f*cos((i+1)*2.7+t*.71);
+                float da=.064f*a*sin(t*2+a*3),db=.064f*b*sin(t*2+b*3);
+                m.quad(da+r*u,y+.14f*a*u*u,z+dx,da+r*v,y+.14f*a*v*v,z+dz,
+                    db+q*v,h+.14f*b*v*v,w+dz,db+q*u,h+.14f*b*u*u,w+dx,
+                    j==6||i==0||i==9?0xa47642:tint(ink,.89f+.13f*cos(i*2.7)));
+            }
+        }
+        m.mat=STEEL;
+        for(int a:Actors.SIDES){
+            m.oval(a*.198f,1.304f,0,.123f,.083f,.167f,8,0x596275);
+            m.beam(a*.22f,1.31f,-.15f,a*.088f,1.23f,.143f,.026f,.024f,5,0xd3a95b);
+        }
+        m.oval(0,1.249f,.162f,.074f,.082f,.035f,7,0xcb9346);
+        m.mat=GLOW;m.oval(0,1.25f,.19f,.03f,.043f,.015f,6,g.blade.tint());
+        if(title||!g.blade.held&&g.battle.slash<=0&&g.battle.thrown<=0){
+            m.mat=STEEL;
+            m.beam(-.271f,1.33f,-.273f,.344f,.329f,-.415f,.074f,.033f,7,0x323445);
+            m.beam(-.302f,1.318f,-.327f,.348f,.322f,-.45f,.013f,.009f,5,0xd2a453);
+            m.beam(-.27f,1.34f,-.28f,-.49f,1.71f,-.26f,.034f,.038f,7,0x44291d);
+            m.beam(-.47f,1.25f,-.276f,-.111f,1.477f,-.276f,.025f,.033f,6,0xe6bc71);
+            m.oval(-.49f,1.71f,-.26f,.055f,.054f,.055f,7,0xe7b87a);
+        }
+        m.reset();
+    }
     static void sword(Mesh m,Game g,Hero hero){
-        Battle b=g.battle;
-        if(b.thrown<=0&&b.slash<=0&&b.parry<=0)return;
+        Battle b=g.battle;Blade blade=g.blade;
+        float t=g.time;
+        int color=blade.tint();
+        if(blade.burst>0||blade.shock>0){
+            float p=1-sat(blade.burst/.49f),r=blade.waveRange*ease(p);
+            m.frame(blade.waveX,g.y,blade.waveZ,blade.waveYaw,1);m.mat=EMBER;
+            if(blade.move==Blade.WAVE){
+                float w=1.2f+r*.18f;
+                for(int s:Actors.SIDES)for(int j=0;j<3;j++)
+                    m.beam(0,.84f+j*.14f,r-j*.29f,w*s,1.31f,r-1,.098f,.012f,6,j==0?0xffedde:color);
+            }else if(blade.move==Blade.THRUST){
+                for(int s:Actors.SIDES)m.beam(.54f*s,.25f,.06f,.46f*s,.94f,r,.024f,.062f,5,color);
+            }else{
+                for(int i=0;i<32;i++){
+                    float a=blade.move==Blade.CUT?(i-16)*.077f:TAU*i/32+t;
+                    float h=.8f+.41f*sin(a*2+p*4);
+                    m.beam(sin(a)*r,h,cos(a)*r,sin(a+.2f)*r,h+.051f,cos(a+.2f)*r,.088f*(1-p),.008f,4,color);
+                }
+            }
+            if(blade.shock>0)for(int i=0;i<18;i++){
+                float a=i*TAU/18,u=sin(a)*r,v=cos(a)*r;
+                m.beam(u,0,v,u*.82f,blade.shock*(2.03f+sin(a*8)),v*.82f,.118f,0,6,i%2==0?color:0xffe699);
+            }
+            m.reset();
+        }
+        if(!blade.held&&b.thrown<=0&&b.slash<=0&&b.parry<=0)return;
         float x=hero.hand[12],y=hero.hand[13],z=hero.hand[14];
         float f=g.facing,phase=1-sat(b.slash/.39f),sign=b.chain==1?-1:1;
         float yaw=f+sign*(phase-.5f)*3.2f,pitch=.36f+.38f*cos(phase*PI);
-        int color=b.style==0?0xffbe53:b.style==1?0x5bbdff:0x9dffc3;
         if(b.style==1){yaw=f+.71f;pitch=1.02f;}
+        if(blade.held){yaw=f+1.23f;pitch=.89f+.65f*blade.power();}
+        if(g.j.first){
+            x=g.x+.38f*cos(g.yaw)+.45f*sin(g.yaw);z=g.z+.38f*sin(g.yaw)-.45f*cos(g.yaw);
+            y=g.y+1.18f-g.pitch*.6f;
+        }
         if(b.thrown>0){
             float q=1-b.thrown/.52f,d=10.4f*sin(q*PI);
             x=g.x+sin(f)*d;z=g.z+cos(f)*d;y=m.floor(x,z)+.99f+.64f*sin(PI*q);
             yaw=f+q*TAU*3;pitch=.12f;
         }
         m.frame(x,y,z,yaw,1);
-        float h=sin(pitch),v=cos(pitch);
-        m.beam(0,-h*.19f,-v*.19f,0,h*.14f,v*.14f,.041f,.041f,6,0x56352c);
-        m.beam(-.21f,h*.14f,v*.14f,.21f,h*.14f,v*.14f,.034f,.034f,5,0xffb748);
-        m.beam(0,h*.16f,v*.16f,0,h*1.35f,v*1.35f,.096f,.009f,4,0xb4dcf0);
-        m.mat=GLOW;m.beam(0,h*.16f-.04f,v*.16f,0,h*1.38f,v*1.38f,.04f,0,4,color);
-        m.reset();m.mat=GLOW;
-        if(b.style==0){
-            for(int i=0;i<12;i++){
-                float a=yaw-i*sign*.098f,c=a-sign*.098f;
-                float r=2.1f,k=r-.26f*(1-i/12f);
-                m.quad(g.x+sin(a)*r,g.y+.9f,g.z+cos(a)*r,g.x+sin(c)*r,g.y+.9f,g.z+cos(c)*r,
-                  g.x+sin(c)*k,g.y+.96f,g.z+cos(c)*k,g.x+sin(a)*k,g.y+.96f,g.z+cos(a)*k,color);
+        Sanctum.sword(m,cos(pitch),sin(pitch),color,b.style,1.41f,0,0,0);
+        if(blade.held){
+            for(int i=0;i<15;i++){
+                float a=t*7+i*2.39f,q=(t+i*.18f)%1;
+                m.oval(.17f*sin(a),q*1.52f,.17f*cos(a),.024f,.045f,.021f,5,color);
             }
         }
-        if(b.parry>0)glyph(m,g.x,g.z,1.48f,g.time*3,color,true);
+        m.reset();m.mat=EMBER;
+        if(b.style==0&&b.slash>0){
+            for(int i=0;i<16;i++){
+                float a=yaw-i*sign*.098f,c=a-sign*.098f;
+                float r=2.1f,k=r-.26f*(1-i/16f),h=g.y+.9f+.39f*sin(a-f);
+                m.quad(g.x+sin(a)*r,h,g.z+cos(a)*r,g.x+sin(c)*r,h,g.z+cos(c)*r,
+                  g.x+sin(c)*k,h+.028f,g.z+cos(c)*k,g.x+sin(a)*k,h+.028f,g.z+cos(a)*k,i<3?0xfff0cc:color);
+            }
+        }
+        if(b.parry>0)glyph(m,g.x,g.z,1.48f,t*3,color,true);
+        m.reset();
+    }
+    static void sigil(Mesh m,float x,float y,float z,float f,float r,float t,int c){
+        m.frame(x,y,z,f,1);m.mat=EMBER;
+        for(int i=0;i<48;i++){
+            float a=i*TAU/48+t,b=a+TAU/48;
+            float q=i%4==0?.742f:.905f;
+            m.beam(cos(a)*r,sin(a)*r,0,cos(b)*r,sin(b)*r,0,.009f,.009f,4,c);
+            m.beam(cos(a)*r*.96f,sin(a)*r*.96f,0,cos(a)*r*q,sin(a)*r*q,0,.01f,.004f,4,0xffe8be);
+            if(i%8==0)m.beam(cos(a)*r*.74f,sin(a)*r*.74f,0,cos(a+TAU/3)*r*.74f,sin(a+TAU/3)*r*.74f,0,.008f,.008f,4,c);
+        }
         m.reset();
     }
     static void zone(Mesh m,Battle.Zone q,float t){
@@ -161,13 +242,31 @@ final class Effects {
         float t=g.time,amount=aim.charge(),radius=.078f+.143f*amount;
         int c=g.battle.current().color;
         float x=hero.hand[12],y=hero.hand[13],z=hero.hand[14];
-        m.mat=GLOW;
+        if(aim.time>.16f)sigil(m,x,y,z,g.facing,.26f+.38f*amount,t*.86f,c);
+        m.mat=EMBER;
         m.oval(x,y,z,radius,radius,radius,10,c);
         for(int i=0;i<18;i++){
             float a=i*2.4f+t*(4+amount*4),k=1-(t+i/18f)%1,r=radius+.34f*k;
             m.beam(x+cos(a)*r,y+(k-.5f)*.53f,z+sin(a)*r,
                   x+cos(a+.32f)*r,y+(k-.56f)*.53f,z+sin(a+.32f)*r,.018f,0,4,i%3==0?0xffefb7:c);
         }
+        // Orbiting fragments have distinct geometry for the school, even before release.
+        int school=g.battle.current().school;
+        for(int i=0;i<12&&amount>.06f;i++){
+            float a=TAU*i/12+t*(school==WIND?6:2),u=.19f+.27f*amount;
+            float dx=x+cos(a)*u,dz=z+sin(a)*u,h=y+sin(2*a+t)*u*.6f;
+            if(school==EARTH){
+                m.mat=CLIFF;m.oval(dx,h,dz,.068f,.093f,.055f,5,0xd78c5c);
+            }else if(school==Grimoire.WATER||school==CURE){
+                m.oval(dx,h,dz,.032f,.053f,.032f,6,i%2==0?c:0xdbffff);
+            }else if(school==FIRE||school==HOLY){
+                m.beam(dx,h,dz,dx-.072f*cos(a),h+.12f+.21f*amount*sat(sin(5*t+i)),dz,.041f,0,5,i%2==0?c:0xff6c2a);
+            }else{
+                float b=a+.46f;
+                m.beam(dx,h,dz,x+cos(b)*u,y+sin(2*b+t)*u*.6f,z+sin(b)*u,.014f,.004f,4,c);
+            }
+        }
+        m.mat=GLOW;
         if(aim.aimed()&&aim.focus>.1f){
             for(int i=1;i<=16;i++){
                 float f=(i+(t*3)%1)/17;

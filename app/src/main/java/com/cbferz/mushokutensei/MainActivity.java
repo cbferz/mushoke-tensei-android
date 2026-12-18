@@ -99,7 +99,10 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
                     if(!down&&keyboardCast){keyboardCast=false;game.aim.release();}
                     return true;
                 case KeyEvent.KEYCODE_R:action=Game.ROLL;break;
-                case KeyEvent.KEYCODE_X:action=Game.MELEE;break;
+                case KeyEvent.KEYCODE_X:
+                        if(down&&event.getRepeatCount()==0)game.blade.press(0,0);
+                        if(!down)game.blade.release();
+                        return true;
                 case KeyEvent.KEYCODE_B:
                     if(down){input.release(game);game.battle.open();hud.ui.count=0;}return true;
                 case KeyEvent.KEYCODE_1:case KeyEvent.KEYCODE_2:case KeyEvent.KEYCODE_3:case KeyEvent.KEYCODE_4:
@@ -135,6 +138,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         if(obj.getInt("schema")!=4||!obj.getBoolean("active"))throw new IOException("Invalid save");
         Map<String,Object> fields=Progress.encode(new Game());
         for(String k:fields.keySet()){
+            if(!obj.has(k)&&(k.equals("tournament")||k.equals("trophies")||k.equals("blade")||k.equals("focus")))continue;
             Object value=obj.get(k);
             if(fields.get(k) instanceof Boolean?!(value instanceof Boolean):!(value instanceof Number))
                 throw new IOException("Bad field");
@@ -207,6 +211,14 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
             byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
             return out.toByteArray();
         }
+    }
+    @Override public void decode(byte[] raw,int side,java.nio.ByteBuffer pixels){
+        BitmapFactory.Options opt=new BitmapFactory.Options();
+        opt.inScaled=false;opt.inPreferredConfig=Bitmap.Config.ARGB_8888;
+        Bitmap image=BitmapFactory.decodeByteArray(raw,0,raw.length,opt);
+        if(image==null||image.getWidth()!=side||image.getHeight()!=side||image.getRowBytes()!=side*4)
+            throw new IllegalArgumentException("Invalid material map");
+        image.copyPixelsToBuffer(pixels);image.recycle();
     }
     @Override public void atlas(byte[] raw){
         BitmapFactory.Options options=new BitmapFactory.Options();

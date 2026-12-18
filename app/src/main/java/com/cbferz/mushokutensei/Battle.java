@@ -118,7 +118,7 @@ final class Battle {
         Spell s=current();Aim aim=g.aim;
         float charge=aim.held?aim.charge():0;
         int price=aim.held?aim.price():cost(s);
-        if(g.castCd>0||roll>0||slash>.16f)return;
+        if(g.blade.held||g.castCd>0||roll>0||slash>.16f)return;
         if(g.mana<price){g.note("Нужно маны  ·  "+price);return;}
         boolean freeAim=aim.held&&aim.aimed()&&(aim.manual||aim.time>.16f);
         if(freeAim)aim.trace();
@@ -138,7 +138,7 @@ final class Battle {
                 shoot(s,count==2||i==count/2?target:null,angle,p,pitch,charge,count==2?(i==0?-.44f:.44f):0);
             }
         }
-        g.spend(price);castElevation=pitch;g.cast=.51f;lastId=s.id;g.sfx=1;
+        g.spend(price);g.blade.infuse(s.school,9+4*charge);castElevation=pitch;g.cast=.51f;lastId=s.id;g.sfx=1;
         g.castCd=.58f+Math.max(0,cost(s)-16)*.013f;g.facing=a;
         sealTime=.68f;sealR=1.5f;sealX=g.x;sealZ=g.z;sealAngle=a;
         practice(s.school,1);
@@ -248,13 +248,16 @@ final class Battle {
         Zone q=zones[zoneHead++%zones.length];q.spell=s;q.x=x;q.z=z;q.r=radius;q.life=life;q.pulse=0;q.power=power;q.angle=a;
     }
     boolean wall(float x,float z){for(Zone q:zones)if(q.blocks(x,z))return true;return false;}
-    void interrupt(Fox f,float seconds){f.wind=f.ritual=0;f.wait=Math.max(.7f,f.wait);f.freeze=Math.max(f.freeze,seconds);}
+    void interrupt(Fox f,float seconds){if(g.duel.here())g.duel.wind=0;f.wind=f.ritual=0;f.wait=Math.max(.7f,f.wait);f.freeze=Math.max(f.freeze,seconds);}
     void push(Fox f,float x,float z,float force){
         float d=Math.max(.1f,len(f.x-x,f.z-z));
         f.kx=(f.x-x)/d*force;f.kz=(f.z-z)/d*force;
     }
     void damage(Fox f,float amount,int color){
         if(f.hp<=0)return;
+        if(amount>4){
+            g.blade.lastTime=.69f;g.blade.lastDamage=Math.round(amount);g.blade.lastColor=color;
+        }
         f.hp-=amount;f.hurt=.21f;
         if(amount>4)g.burst(f.x,g.floor(f.x,f.z)+.65f,f.z,color);
         if(f.hp<=0){
@@ -354,27 +357,27 @@ final class Battle {
         if(stamina<22||rollCd>0||g.y>g.floor(g.x,g.z)+.1f)return;
         float a=len(g.stickX,g.stickY)>.15f?(float)Math.atan2(g.stickX,g.stickY)+g.yaw:g.yaw;
         rollX=sin(a);rollZ=-cos(a);g.facing=PI-a;roll=.48f;rollCd=.86f;
-        stamina-=22;slash=0;g.aim.cancel();g.sfx=2;
+        stamina-=22;slash=0;g.blade.cancel();g.aim.cancel();g.sfx=2;
     }
     void strike(){
         float cost=style==2?23:style==1?16:12;
         if(slashCd>0||stamina<cost||roll>0||g.cast>.26f)return;
         g.aim.cancel();stamina-=cost;chain=combo>0?(chain+1)%3:0;combo=1.1f;
         slash=.39f;slashCd=style==0?.36f:style==1?.66f:.73f;
-        g.facing=PI-g.yaw;g.sfx=1;
+        g.facing=PI-g.yaw;g.sfx=8;
         Fox target=nearest(g.x,g.z,style==2?12:3.3f,true);
         if(target!=null)g.facing=(float)Math.atan2(target.x-g.x,target.z-g.z);
-        float atk=(16+g.level()*2+g.power*3)*(bless>0?1.85f:1);
+        float atk=g.blade.attack();
         if(style==1)parry=.48f;
         if(style==2){
             thrown=.52f;
-            if(target!=null){interrupt(target,1);damage(target,atk*1.6f,0xffdb79);}
+            if(target!=null){interrupt(target,1);g.blade.hit(target,atk*1.6f,false);}
             return;
         }
         for(Fox f:g.foxes)if(f.hp>0){
             float dx=f.x-g.x,dz=f.z-g.z;
             if(len(dx,dz)>2.94f||dx*sin(g.facing)+dz*cos(g.facing)<0||!clear(g.x,g.z,f.x,f.z))continue;
-            damage(f,atk*(style==1?.7f:chain==2?2:1),0xffcf78);
+            g.blade.hit(f,atk*(style==1?.7f:chain==2?2:1),false);
             if(style==0&&chain==2){push(f,g.x,g.z,8);interrupt(f,.46f);}
         }
     }
@@ -397,7 +400,7 @@ final class Battle {
         return false;
     }
     void incoming(Fox f){
-        if(roll>0){g.j.slow=1.6f;return;}
+        if(g.blade.defend(f))return;
         for(Zone q:zones)if(q.life>0&&q.spell.form==Form.WALL){
             for(int i=1;i<=21;i++)if(q.blocks(f.x+(g.x-f.x)*i/22,f.z+(g.z-f.z)*i/22))return;
         }
@@ -426,7 +429,7 @@ final class Battle {
             float x=g.x+rollX*d,z=g.z+rollZ*d;
             if(!g.blocked(x,z,.32f)){g.x=x;g.z=z;g.y=g.floor(x,z);}
         }
-        if(roll<=0&&slash<=0)stamina=Math.min(100,stamina+dt*18);
+        if(roll<=0&&slash<=0&&!g.blade.held)stamina=Math.min(100,stamina+dt*18);
         if(storm>0){
             storm-=dt;stormCd-=dt;
             if(stormCd<=0){

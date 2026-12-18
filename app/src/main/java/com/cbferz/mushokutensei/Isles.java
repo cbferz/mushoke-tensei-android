@@ -101,7 +101,7 @@ final class Isles {
         m.reset();
     }
     static void deep(Mesh m,Game g,float t){
-        m.mat=STONE;m.box(0,-.26f,0,55,.52f,55,0x457a88);
+        m.mat=FLOOR;m.box(0,-.26f,0,55,.52f,55,0x457a88);
         for(int s:SIDES)for(int i=-3;i<=3;i++){
             float x=s*6,z=i*6;
             m.mat=STONE;m.pillar(x,0,z,.74f,.46f,8,8,0x83a59c);
@@ -154,11 +154,13 @@ final class Isles {
         Journey j=g.j;int a=j.area;boolean snow=a==ICE||j.season==3;
         int color=snow?0xc0deec:a==SAND?0xe1ad62:0x86b35a;
         m.mat=PLAIN;
+        m.mat=a==LAND?GROUND:CLIFF;
         for(int i=-32;i<32;i+=2)for(int k=-32;k<32;k+=2){
             float h=j.floor(i,k),b=j.floor(i+2,k),c=j.floor(i+2,k+2),d=j.floor(i,k+2);
             m.quad(i,h,k,i+2,b,k,i+2,c,k+2,i,d,k+2,
                 h+b+c+d<-.1f?0x80504a:tint(color,.93f+.06f*sin(i*.36f+k*.25f)));
         }
+        m.mat=CLIFF;
         for(int i=0;i<35;i++){
             float u=i*TAU/35,h=9+sin(i*31.1)*7;
             m.pillar(cos(u)*44,-5,sin(u)*44,11,0,h+5,6,snow?0xd7e9ef:a==SAND?0xad654a:0x4f7179);
@@ -193,7 +195,7 @@ final class Isles {
     }
     static void dungeon(Mesh m,Game g,float t){
         float r=g.j.size();boolean house=g.j.area==HALL;
-        m.mat=house?WOOD:STONE;m.box(0,-.2f,0,r*2,.4f,r*2,house?0xc79159:0x635067);
+        m.mat=house?WOOD:FLOOR;m.box(0,-.2f,0,r*2,.4f,r*2,house?0xc79159:0x635067);
         for(int s:SIDES){
             m.box(s*r,3,0,.38f,6,r*2,0x504556);m.box(0,3,s*r,r*2,6,.38f,0x504556);
         }

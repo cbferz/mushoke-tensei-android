@@ -54,7 +54,7 @@ final class Hero {
         float crouch=title?0:sin(PI*sat(g.landed/.23f));
         float roll=title?0:sat(b.roll/.48f),tuck=sin(roll*PI);
         float progress=title?0:1-sat(b.slash/.39f),swing=sin(progress*PI);
-        float guard=title?0:sat(b.parry*6);
+        float guard=title?0:g.blade.held?1:sat(b.parry*6);
         float drink=title?0:sin(PI*sat(b.drink/.72f));
         float charge=title||!g.aim.held?0:sat(g.aim.time*6);
         float elevation=g.aim.held?g.aim.elevation:b.castElevation;
@@ -75,7 +75,7 @@ final class Hero {
         model=mul(base,mul(ry(title?-.55f:g.facing),mul(flip,scale)));
         bone(0,id());
         float lean=.082f*pace+.46f*reach-.17f*hit+.017f*sin(t*2)+.32f*crouch+.48f*tuck+.16f*swing;
-        float twist=-.105f*walk-.24f*cast+.78f*sweep+.13f*rest*sin(t*2.7);
+        float twist=(g.blade.held?-.44f*g.blade.power():0)-.105f*walk-.24f*cast+.78f*sweep+.13f*rest*sin(t*2.7);
         float[] trunk=pivot(0,8.55f,0,mul(rx(lean),ry(twist)));
         bone(7,trunk);
         float nod=-dive*.68f-aimWeight*elevation*.42f+.09f*rest*sin(t*3)-.29f*drink+.19f*tuck+.094f*air*clamp(-g.dy,-1,1);
@@ -102,7 +102,7 @@ final class Hero {
             cloth[5]*=1-.44f*moving;cloth[6]*=1-.44f*moving;
             bone(5+side,pivot(.796f*s,8.7f,0,cloth));
             float lift=side==1?cast*1.35f+reach:cast*(twoHands?1.39f:.17f)+drink*.95f;
-            lift+=.91f*tuck+.95f*guard;
+            lift+=.91f*tuck+(.98f+(g.blade.held?.68f*g.blade.power():0))*guard;
             float direct=side==1||twoHands?1:.24f;
             lift=lift*(1-charge)+charge*direct*1.41f+direct*aimWeight*elevation*.86f;
             float spread=(.82f*swim+.29f*glide)*(1-aimWeight)+.51f*air+.04f*sin(t*2)+.36f*charge;

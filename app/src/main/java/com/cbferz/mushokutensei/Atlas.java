@@ -6,7 +6,7 @@ import static com.cbferz.mushokutensei.Journey.*;
 import static com.cbferz.mushokutensei.Math3.*;
 
 final class Atlas {
-    static final int OPEN=200,USE=201,CAST=202,TRAVEL=220,TAB=240,CHOICE=250,ACT=270;
+    static final int OPEN=200,USE=201,CAST=202,ARENA=203,TRAVEL=220,TAB=240,CHOICE=250,ACT=270;
     static final String[] TABS={"Миры","Чары","Владения","Род","Гильдия","Песнь","Стихии","Игра"};
     static final String[] HINTS={"Управляй парусником и сразись с алым драконом.",
         "Найди три книги и следи за запасом воздуха.","Повтори мелодию звёзд и оседлай небесного кита."};
@@ -44,10 +44,10 @@ final class Atlas {
                     h.label(NAMES[i+1],u,390,27,GOLD,1,true);
                     Book.wrap(h,HINTS[i],u-141,424,289,17,PAPER);h.zone(TRAVEL+i+1,u,337,158,131);
                 }
-                int[] ids={0,4,5,7,8};
-                String[] notes={"Старый мост",TITLES[town],"Этаж "+j.depth,"Караваны","Север"};
-                for(int i=0;i<5;i++)card(h,TRAVEL+ids[i],c+(i-2)*198,538,185,NAMES[ids[i]],notes[i],j.area==ids[i]);
-                h.center("Коснись места, чтобы открыть портал. В пути нажми на название локации для возврата.",c,620,19,DIM);
+                int[] ids={0,DUEL,4,5,7,8};
+                String[] notes={"Старый мост","Бой "+(g.duel.level+1)+" / 4",TITLES[town],"Этаж "+j.depth,"Караваны","Север"};
+                for(int i=0;i<6;i++)card(h,TRAVEL+ids[i],c+(i-2.5f)*165,538,155,NAMES[ids[i]],notes[i],j.area==ids[i]||i==1);
+                h.center("Цитадель   ·   Победи четверых рыцарей и закали клинок. Побед в турнире   "+g.duel.wins,c,620,19,DIM);
                 break;
             case 1:
                 Forge f=j.forge;

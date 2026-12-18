@@ -1,98 +1,164 @@
 #version 300 es
 precision highp float;
 precision highp sampler2DShadow;
+precision highp sampler2DArray;
 #include_noise
 in vec3 pos,norm,rgb;
 in vec4 shadow;
 in vec2 tex;
 flat in int kind;
-uniform sampler2D atlas;
+uniform sampler2D atlas,dome;
+uniform sampler2DArray terrain,timber;
 uniform sampler2DShadow depthMap;
 uniform vec3 sun,air,eye,actor,spell,radiance;
-uniform float realm,season,day,time,cloud,mist,shadows,flash;
+uniform float realm,season,day,time,cloud,mist,shadows,flash,rain;
 out vec4 color;
 float light(){
     vec3 p=shadow.xyz*.5+.5;
     float edge=max(abs(p.x-.5),abs(p.y-.5));
     if(shadows<.5||edge>.496)return 1.;
-    p.z-=.00135;
-    vec2 d=vec2(.00062,0.);
+    p.z-=.00065;
+    vec2 d=vec2(.00067,0.);
     float lit=(texture(depthMap,p+d.xyy)+texture(depthMap,p-d.xyy)
         +texture(depthMap,p+d.yxy)+texture(depthMap,p-d.yxy))*.25;
     return mix(lit,1.,smoothstep(.39,.496,edge));
 }
-vec3 meadow(vec2 p){
-    float t=noise(p*.46)*.58+noise(p*2.)*.26+noise(p*8.)*.16;
-    float road=abs(p.x-1.6*sin(p.y*.16)*smoothstep(5.,15.,abs(p.y)));
-    if(p.y< -8.&&p.y> -28.)road=min(road,abs(p.y+18.+.09*p.x));
-    if(p.y>7.&&p.y<32.)road=min(road,abs(p.y-13.-.18*p.x));
-    road=min(road,length(p+vec2(0,17))*.37);
-    float bank=abs(p.y-1.-sin(p.x*.13)*2.*smoothstep(0.,12.,abs(p.x)));
-    float a=smoothstep(1.34,2.38,road+t*.93-.48)*smoothstep(3.43,4.52,bank+t*.72);
-    vec3 grass=mix(vec3(.19,.42,.18),vec3(.75,.82,.26),t);
-    vec3 dirt=mix(vec3(.57,.34,.19),vec3(1.,.87,.58),t);
-    vec2 tile=p*vec2(1.8,2.7)+.09*noise(p*6.);
-    tile.x+=floor(tile.y)*.5;
-    vec2 f=abs(fract(tile)-.5);
-    float stones=(1.-smoothstep(.39,.5,max(f.x,f.y)+f.x*f.y*.26))*(.2+.22*hash(floor(tile)));
-    dirt=mix(dirt,vec3(.96,.82,.64),stones);
-    return mix(dirt,grass,a);
+vec3 sky(vec3 d){
+    float angle=atan(d.x*sun.z-d.z*sun.x,d.x*sun.x+d.z*sun.z);
+    vec3 sampleSky=texture(dome,vec2(.595+angle*.159155,.5-asin(clamp(d.y,-.999,.999))*.31831)).rgb;
+    return mix(air*.58,sampleSky,day*(1.-cloud*.7));
 }
 void main(){
     vec3 n=normalize(norm+vec3(0.,.00001,0.)),v=eye-pos;
     float dist=length(v);
     v/=max(dist,.001);
     if(dot(n,v)<0.)n=-n;
-    vec3 albedo=rgb;
-    if(kind==1)albedo=meadow(pos.xz);
-    if(kind==2){
-        vec2 leaf=(pos.xz+pos.y*vec2(.55,.82))*5.;
+    vec3 base=rgb;
+    float gloss=.045,exponent=30.,glow=0.;
+    float lit=light(),ambient=1.;
+    // World space projection with a tangent frame for each dominant axis.
+    bool top=abs(n.y)>max(abs(n.x),abs(n.z));
+    bool side=abs(n.x)>abs(n.z);
+    vec3 t=top||!side?vec3(1,0,0):vec3(0,0,1);
+    vec3 b=top?vec3(0,0,1):vec3(0,-1,0);
+    vec2 st=vec2(dot(t,pos),dot(b,pos));
+    if(kind==1){
+        vec2 p=pos.xz;
+        float patchiness=noise(p*.29)+noise(p*2.7)*.4;
+        float road=abs(p.x-1.6*sin(p.y*.16)*smoothstep(5.,15.,abs(p.y)));
+        float bank=abs(p.y-1.-sin(p.x*.13)*2.*smoothstep(0.,12.,abs(p.x)));
+        if(realm==0.){
+            if(p.y< -8.&&p.y> -28.)road=min(road,abs(p.y+18.+.09*p.x));
+            if(p.y>7.&&p.y<32.)road=min(road,abs(p.y-13.-.18*p.x));
+            road=min(road,length(p+vec2(0,17))*.37);
+            road=min(road,bank-1.87);
+        }
+        float mixGrass=smoothstep(1.37,2.29,road+patchiness-.69);
+        vec2 g=p*.27,walk=p*.32+noise(p*.39)*.033;
+        vec3 grass=texture(terrain,vec3(g,0)).rgb*mix(vec3(.39,.60,.27),vec3(.89,1.13,.53),patchiness*.68);
+        vec3 path=texture(terrain,vec3(walk,2)).rgb*vec3(.98,.89,.76);
+        if(realm==0.&&bank<3.6)path*=vec3(.59,.62,.56);
+        base=mix(path,grass,mixGrass);
+        if(realm==4.&&pos.y<-.01)base=mix(base,vec3(.31,.19,.12),smoothstep(.01,.5,-pos.y));
+        if(shadows>.5){
+            vec3 normalMap=mix(texture(terrain,vec3(walk,3)).xyz,texture(terrain,vec3(g,1)).xyz,mixGrass);
+            n=normalize(n+(normalMap.x-.5)*t*1.12-(normalMap.y-.5)*b*1.12);
+        }
+        gloss=.055+.52*rain;
+        ambient=.53+.47*smoothstep(0.,.67,distance(pos,actor));
+    }else if(kind==5||kind==6||kind==9||kind==11||kind==12||kind==14||kind==15){
+        bool wood=kind==5||kind==9||kind==11;
+        float layer=kind==5?0.:kind==9?2.:kind==11?4.:kind==12||kind==15?4.:kind==14?8.:6.;
+        float k=kind==12?.16:kind==11?.63:kind==5?.44:kind==9?.32:.34;
+        if(kind==9)st=abs(n.x)>abs(n.z)?vec2(pos.z,-pos.y*1.4):vec2(pos.x,-pos.y*1.4);
+        vec2 q=st*k;
+        vec3 m=wood?texture(timber,vec3(q,layer)).rgb:texture(terrain,vec3(q,layer)).rgb;
+        if(kind==15)base=rgb*(.84+.54*m);
+        else if(kind==12){
+            base=rgb*(.48+1.29*m);
+            if(realm==0.){
+                float snow=smoothstep(21.,29.,pos.y+noise(pos.xz*.19)*11.+abs(n.y)*7.);
+                base=mix(base,vec3(.86,.91,.97)*(.84+m*.53),snow);
+            }
+        }else if(kind==11)base=m*vec3(.92,.85,.82);
+        else if(kind==9)base=m*(.28+rgb*1.37);
+        else if(kind==5)base=m*(.51+rgb*1.27);
+        else base=m*(.38+rgb*1.03);
+        if(shadows>.5){
+            vec3 a=wood?texture(timber,vec3(q,layer+1.)).xyz:texture(terrain,vec3(q,layer+1.)).xyz;
+            n=normalize(n+(t*(a.x-.5)-b*(a.y-.5))*(kind==15?.39:1.41));
+        }
+        ambient=.74+.26*smoothstep(.0,1.02,abs(pos.y));
+        gloss=kind==11?.03:.081+.36*rain;
+    }else if(kind==2){
+        vec2 leaf=(pos.xz+pos.y*vec2(.55,.82))*3.9;
         float clumps=noise(leaf*.51)*.65+noise(leaf*2.12)*.35;
-        albedo*=.76+.24*smoothstep(.22,.51,clumps)+.21*smoothstep(.54,.62,clumps);
+        base*=vec3(.83,.82,.64)*(.63+.27*smoothstep(.25,.51,clumps)+.31*smoothstep(.54,.62,clumps));
+        ambient=.88+.16*n.y;
+        if(shadows>.5&&dist<30.&&pos.y>1.){
+            float veins=texture(timber,vec3(leaf*.17,4)).g;
+            base*=.43+veins*1.6;
+            if(veins+clumps*.24<.29)discard;
+        }
+    }else if(kind==7){
+        base*=vec3(.81,.8,.82);
+    }else if(kind==10){
+        base=texture(atlas,tex).rgb;
+        gloss=.084;
+    }else if(kind==13){
+        float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
+        base=base*(.53+.66*sky(reflect(-v,n)))+vec3(.46,.51,.55)*edge;
+        gloss=2.;exponent=72.;
+    }else if(kind==3){
+        vec2 w=pos.xz;
+        vec2 tilt=vec2(noise(w*vec2(1.,5.)+time*.37),noise(w*vec2(.7,9.)-time*.41))-.5;
+        n=normalize(vec3(tilt.x*.25,1.,tilt.y*.36));
+        vec3 reflectDir=reflect(-v,n);
+        float fresnel=.14+.74*pow(1.-abs(dot(n,v)),4.);
+        vec3 lake=mix(vec3(.045,.23,.22),vec3(.16,.44,.43),.48+tilt.x);
+        base=mix(lake,sky(reflectDir),fresnel);
+        base+=smoothstep(.35,.5,tilt.y)*.13;
+        gloss=1.8;exponent=130.;
     }
-    if(kind==5)albedo*=.8+.33*noise(vec2((pos.x+pos.z)*25.,pos.y*3.));
-    if(kind==6){
-        vec2 p=vec2(pos.x+pos.z,pos.y)*vec2(1.35,2.9);
-        p.x+=floor(p.y)*.5;
-        albedo*=.86+.17*hash(floor(p))-.13*step(.929,max(fract(p.x),fract(p.y)));
+    if((realm==0.||realm==4.)&&(kind==1||kind==2||kind==7)){
+        if(season==2.)base*=vec3(1.47,.73,.47);
+        if(season==3.)base=mix(base,vec3(.78,.89,.98),.82*smoothstep(.0,.63,n.y));
     }
-    if(kind==9)albedo*=.88+.15*noise(floor(pos.xz*2.5))-.13*step(.92,fract((pos.z+pos.x)*2.5));
-    if(kind==10)albedo=texture(atlas,tex).rgb;
-    float lit=light();
     float diffuse=max(0.,dot(n,sun));
-    float k=(.22*diffuse+.78*smoothstep(-.06,.42,diffuse))*lit;
-    if(kind==7)k=.75*lit;
-    vec3 tint=mix(vec3(.25,.33,.60),vec3(.68,.76,.92),day);
-    tint+=mix(vec3(.13,.14,.21),vec3(.47,.35,.17),day)*k*(1.-.52*cloud);
-    vec3 c=albedo*tint*(.94+.08*n.y);
-    if(kind==10)c=mix(c,albedo,day*.38+.15)+vec3(.7,.16,.08)*flash;
-    if(kind==3){
-        float waves=noise(pos.xz*vec2(1.,6.)+vec2(time*.67,time*.24));
-        vec3 water=mix(vec3(.05,.46,.56),vec3(.34,.87,.82),waves);
-        c=mix(water,air,.64*pow(1.-abs(v.y),3.))*tint;
-        c+=smoothstep(.81,.88,waves)*.42+smoothstep(-.06,-.01,pos.y)*.09;
+    if(kind==7)diffuse=.76;
+    float direct=lit*(1.-.75*cloud);
+    vec3 warm=mix(vec3(.32,.44,.68),vec3(1.,.82,.58),day);
+    vec3 fill=mix(vec3(.19,.27,.54),vec3(.53,.61,.72),day)*(.87+.16*n.y);
+    vec3 shade=fill*ambient+warm*(.73*sqrt(diffuse))*direct;
+    float spec=pow(max(0.,dot(n,normalize(sun+v))),exponent)*gloss*direct;
+    vec3 c=base*shade+warm*spec;
+    if(kind==10)c=mix(c,base,.29)+vec3(.36,.24,.1)*pow(1.-max(0.,dot(n,v)),3.)*day+vec3(.7,.16,.08)*flash;
+    if(kind==2||kind==7)c+=base*.48*pow(max(0.,dot(sun,-v)),3.)*direct;
+    if(kind==4||kind==16||kind==8){
+        glow=kind==16?.74:kind==4?.44:.23*(1.-day);
+        c=base*(1.+glow*.42)+glow*.13;
     }
-    if(kind==4)c=albedo*1.16+.065;
-    if(kind==8)c=albedo*mix(1.08,.94,day);
-    if(day<.96){
-        vec2 p=vec2(abs(pos.x),pos.z);
-        vec2 lamp=vec2(2.27,clamp(round((p.y+3.52)/10.),0.,1.)*10.-3.52);
-        float d=min(length(p-lamp),min(length(p-vec2(3.,-11.)),length(p-vec2(3.5,-22.))));
+    if(realm==0.){
+        vec2 a=vec2(abs(pos.x),pos.z);
+        vec2 lamp=vec2(2.27,clamp(round((a.y+3.52)/10.),0.,1.)*10.-3.52);
+        float d=min(length(a-lamp),min(length(a-vec2(3.,-11.)),length(a-vec2(3.5,-22.))));
         d=min(d,min(length(pos.xz-vec2(-4.,9.)),length(pos.xz-vec2(12.,-21.))));
-        c+=albedo*vec3(.8,.42,.13)*(1.-day)*(1.-smoothstep(.0,4.7,d))*(1.-smoothstep(2.,4.,pos.y));
+        c+=base*vec3(1.2,.65,.27)*(1.-day*.89)*(1.-smoothstep(.0,5.,d))*(1.-smoothstep(2.,4.,pos.y));
     }
-    c+=radiance*.72*(1.-smoothstep(.0,2.25,distance(spell,pos)));
-    if(kind==1||kind==5)c*=.65+.35*smoothstep(.0,.57,length(pos.xz-actor.xz));
+    if(realm==9.){
+        float radial=abs(length(pos.xz)-19.);
+        c+=base*vec3(1.,.32,.08)*exp(-radial*.28)*(.89+.1*sin(time*6.+pos.z));
+        c+=vec3(.32,.09,.024)*pow(1.-abs(dot(n,v)),4.)*max(0.,dot(n,sun));
+    }
+    float r=distance(spell,pos);
+    c+=radiance*(.26+base)*1.12/(1.+r*r*2.2);
     if(realm==2.){
         float wave=noise(pos.xz*.58+pos.y*.31+time*.31);
         c=c*vec3(.61,.96,1.11)+vec3(.11,.29,.27)*smoothstep(.72,.92,wave);
     }
-    if(realm==6.)c+=vec3(.45,.28,.14)*albedo*(1.-smoothstep(.0,7.,length(pos.xz)));
-    if((realm==0.||realm==4.)&&(kind==1||kind==2||kind==7)){
-        if(season==2.)c*=vec3(1.46,.79,.58);
-        if(season==3.)c=mix(c,vec3(.78,.89,.98)*tint,.8*smoothstep(.03,.65,n.y));
-    }
-    float fog=1.-exp(-dist*dist*mist);
-    c=mix(c,air,min(.96,fog));
-    color=vec4(c,1.);
+    if(realm==6.)c+=vec3(.45,.28,.14)*base*(1.-smoothstep(.0,7.,length(pos.xz)));
+    float fog=1.-exp(-dist*dist*mist*(1.28-.78*smoothstep(.2,19.,pos.y)));
+    vec3 haze=air+vec3(.22,.129,.054)*pow(max(0.,dot(-v,sun)),6.)*day;
+    c=mix(c,haze,min(.96,fog));
+    color=vec4(c,shadows>.5?glow*(1.-fog):1.);
 }

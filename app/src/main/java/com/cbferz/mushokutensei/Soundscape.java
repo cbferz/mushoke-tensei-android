@@ -31,7 +31,13 @@ final class Soundscape implements Runnable {
                     float t=tick/(float)hz,l=t%3,a=age/(float)hz;
                     wind=.981f*wind+.019f*(random.nextFloat()*2-1);
                     float v=wind*(.19f+.057f*sin(t*1.77))+.043f*sin(TAU*notes[tick/(hz*3)]*l)*sat(l*8)*(float)Math.exp(-l*2.35);
-                    if(a<.6f){
+                    if(kind>=8&&a<.6f){
+                        float metal=sin(TAU*1320*a)+.46f*sin(TAU*2750*a)+.27f*sin(TAU*4720*a);
+                        float low=sin(TAU*a*(105-68*a));
+                        float noise=random.nextFloat()*2-1;
+                        v+=kind==9?(.21f*metal+.19f*noise*sat(1-41*a))*(float)Math.exp(-9*a):
+                            (kind==10?.43f*low:.14f*metal)*sat(1-a*5)+.58f*wind*sat(1-3*a);
+                    }else if(a<.6f){
                         float f=kind==5?523:kind==6?659:kind==7?784:kind==1?390-a*317:kind==2?270+a*316:kind==3?(a<.128f?660:988):136-a*136;
                         v+=.17f*sat(a*120)*sin(TAU*f*a)*(float)Math.exp(-a*7);
                     }
