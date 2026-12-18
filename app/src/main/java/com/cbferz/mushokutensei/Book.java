@@ -6,7 +6,7 @@ import static com.cbferz.mushokutensei.Math3.*;
 
 /** Layout and hit targets for the magic and sword folios. */
 final class Book {
-    static final int OPEN=36, NEXT=37, TRAIN=38, TEAM=39, STYLE_TAB=40, MAGIC_TAB=41, MIX_TAB=42, GUIDE=43, PAIR_ID=110,
+    static final int OPEN=36, NEXT=37, TRAIN=38, TEAM=39, STYLE_TAB=40, MAGIC_TAB=41, MIX_TAB=42, GUIDE=43, CANCEL=44, PAIR_ID=110,
             SCHOOL_ID=50, SPELL_ID=70, SLOT_ID=80, QUICK=90, STYLE_ID=100;
     static final String[] ROMAN={"I","II","III","IV"};
     static final int SELECT=0xff2e4a55;
@@ -169,8 +169,30 @@ final class Book {
         boolean ready=g.castCd<=0&&g.mana>=b.cost(s);
         h.circle(a,y,66,0,GLASS);h.circle(a,y,66,2,ready?c:DIM);h.circle(a,y,60,1,HALO);
         rune(h,s.school,a,y-10,1.85f,ready?c:DIM);
-        h.center(""+b.cost(s),a,y+33,19,g.mana>=b.cost(s)?PAPER:RED);h.zone(Game.CAST,a,y,72,72);
-        if(b.holding)h.bar(a-45,y+78,90,b.hold/1.28f,c);
+        Aim aim=g.aim;
+        int price=aim.held?aim.price():b.cost(s);
+        h.center(""+price,a,y+33,19,g.mana>=price?PAPER:RED);h.zone(Game.CAST,a,y,72,72);
+        if(aim.held){
+            float q=aim.charge();
+            h.rect(57,256,194,61,23,GLASS);h.center("Отменить",154,286,22,PAPER);
+            h.zone(CANCEL,154,286,97,35);
+            h.rect(x-156,490,312,65,16,DARK);
+            h.bar(x-131,531,262,q,c);
+            int pct=Math.round(q*100);
+            String state=g.mana<price?"Мало маны":g.castCd>0?"Откат":q>=1?"Полный заряд":"Заряд  "+pct+"%";
+            h.center(state+"   ·   "+price+" маны",x,512,20,ready?PAPER:RED);
+            if(aim.aimed()&&(aim.manual||aim.time>.16f)){
+                float u=x+aim.reticleX*x,v=360+aim.reticleY*h.logicalHeight*.5f;
+                int tint=aim.hit!=null||aim.target>=0?0xffff8c68:0xfffaffef;
+                float radius=21-q*8;
+                h.circle(u,v,radius,4,0x99061222);h.circle(u,v,radius,1.8f,tint);
+                h.circle(u,v,3,0,tint);
+                for(int sign:Actors.SIDES){
+                    h.line(u+sign*(radius-4),v,u+sign*(radius+7),v,2,tint);
+                    h.line(u,v+sign*(radius-4),u,v+sign*(radius+7),2,tint);
+                }
+            }
+        }
         h.circle(w-246,488,43,0,GLASS);h.circle(w-246,488,43,2,GOLD);blade(h,w-246,488,b.slashCd>0?DIM:GOLD);h.zone(Game.MELEE,w-246,488,48,48);
         h.orb(Game.ROLL,9,w-166,380,36,SEA,b.rollCd<=0&&b.stamina>=22);
         h.bar(129,103,146,b.stamina/100,0xfff2c160);

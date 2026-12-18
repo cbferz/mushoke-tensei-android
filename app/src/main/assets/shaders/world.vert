@@ -6,7 +6,7 @@ layout(location=2) in vec4 paint;
 #ifdef HERO
 layout(location=3) in vec4 joints;
 layout(location=4) in vec4 weights;
-uniform mat4 bones[14],model;
+uniform mat4 bones[15],model;
 #endif
 uniform mat4 vp,lightVP;
 uniform float time;

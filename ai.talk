@@ -117,3 +117,7 @@ Validation:
 - Added Grimoire, Battle, Book, Guild, Effects, additional poses, touch controls and optional v3 fields. Keep numeric spell, school and teacher IDs stable. See docs/GRIMOIRE.md.
 - Verified 1,053 JVM assertions, ES 3.2 Mesa renders of all 84 spells at two detail levels and 54,000 simulation steps with periodic save/reload. Android device checks remain separate.
 - CI builds standard debug and a parallel .grimoire APK. Compare signer certificates before attempting an in-place debug update. Parallel installs have separate saves.
+
+[2026-12-18 | ChatGPT | rewrite/aether-valley 1.2]
+- Hero, Render and world.vert share 15 palette entries. Keep the two ankle slots in sync. Aim and Battle share contact geometry. Game.spend tracks the permanent mana reserve. The new parallel package ends in .freecast.
+- Checked 1,286 assertions, 252 touch assignments, normal and charged rendering for all 84 spells on Mesa ES 3.2 and a 54,000-tick simulation. Device performance remains unmeasured.

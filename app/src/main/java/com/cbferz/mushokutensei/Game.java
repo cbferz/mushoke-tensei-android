@@ -10,11 +10,22 @@ final class Game {
     static final String[] WEATHER={"Ясно","Туман","Дождь","Облачно"};
     static final float STEP=1/60f;
     final Valley world=new Valley();
+    final Aim aim=new Aim(this);
     final Battle battle=new Battle(this);
     Screen screen=Screen.TITLE, origin=Screen.TITLE;
     boolean started,sprint,autoRun,sound=true,detail=true,fast,dirty,waypoint;
     float x,z=13,y,dy,yaw,pitch=.17f,zoom=5.1f,facing=PI,stickX,stickY;
     float day=9.6f,time,skyTime,weatherTimer=95,health=100,mana=100,ward,wardCd,castCd,cast,hit,landed,reach,pace,stride;
+    static final int MANA_STEP=25,MAX_MANA=999;
+    int spent;
+    int capacity(){return Math.min(MAX_MANA,100+spent/MANA_STEP);}
+    void spend(int amount){
+        int old=capacity();
+        mana-=amount;
+        spent=Math.min((MAX_MANA-100)*MANA_STEP,spent+amount);
+        dirty=true;
+        if(capacity()>old)note("Запас маны  +"+(capacity()-old)+"   ·   "+capacity());
+    }
     float hintTime,wx,wz,accum;
     int weather,gold=30,xp,herbs,gems,potions=3,power,heard,sfx;
     long taken;
@@ -28,7 +39,7 @@ final class Game {
         float maxHp(){return 70+species*24;}
         Fox(float[] p){x=homeX=p[0];z=homeZ=p[1];}
     }
-    static final class Bolt {float x,y,z,vx,vy,vz,life,power,speed;Fox target;Grimoire.Spell spell;}
+    static final class Bolt {float x,y,z,vx,vy,vz,life,power,speed,charge;Fox target;Grimoire.Spell spell;}
     static final class Spark {float x,y,z,vx,vy,vz,life;int color;}
     final Fox[] foxes=new Fox[DENS.length];
     final Bolt[] bolts=new Bolt[16];
@@ -47,7 +58,7 @@ final class Game {
     int damage(){return 26+power*7+level()*2;}
     void show(Screen s){
         if(s==Screen.HELP||s==Screen.SETTINGS)origin=screen;
-        battle.holding=false;battle.hold=0;screen=s;stickX=stickY=0;sprint=autoRun=false;hintTime=0;
+        aim.cancel();aim.focus=0;screen=s;stickX=stickY=0;sprint=autoRun=false;hintTime=0;
         if(s==Screen.PLAY){started=true;updateFocus();}
         else if(started)dirty=true;
     }
@@ -61,7 +72,7 @@ final class Game {
         }
     }
     void note(String s){hint=s;hintTime=2.6f;}
-    void reward(int n){int old=level();xp+=n;if(level()!=old){health=mana=100;note("Новый уровень  ·  "+level());sfx=3;}dirty=true;}
+    void reward(int n){int old=level();xp+=n;if(level()!=old){health=100;mana=capacity();note("Новый уровень  ·  "+level());sfx=3;}dirty=true;}
     boolean gone(Site p){return p.bit>=0&&(taken&(1L<<p.bit))!=0;}
     void updateFocus(){
         float best=2.45f;focus=null;Site partner=null;
@@ -93,7 +104,7 @@ final class Game {
     void action(int a){
         if(screen==Screen.DIALOG && talking!=null){
             if(talking.type==CAMP&&a==REST){
-                health=mana=battle.stamina=100;battle.scorch=battle.chill=battle.poison=0;day=7.5f;show(Screen.PLAY);note("Силы восстановлены");dirty=true;
+                health=battle.stamina=100;mana=capacity();battle.scorch=battle.chill=battle.poison=0;day=7.5f;show(Screen.PLAY);note("Силы восстановлены");dirty=true;
             }else if(talking.type==PERSON&&talking.id==1){
                 if(a==BUY){if(gold<12){note("Нужно 12 монет");return;}gold-=12;potions++;note("Куплено зелье");}
                 if(a==SELL){if(gems==0){note("Нет кристаллов");return;}gems--;gold+=8;note("Золото  +8");}
@@ -113,7 +124,7 @@ final class Game {
         switch(a){
             case JUMP:if(y<=ground(x,z)+.02f&&dy<=0&&battle.roll<=0)dy=battle.haste>0?8.2f:6.1f;break;
             case TAKE:interact();break;
-            case WARD:if(wardCd<=0&&mana>=25){mana-=25;ward=4;wardCd=9;burst(x,y+1,z,0x68f7ff);sfx=2;}
+            case WARD:if(wardCd<=0&&mana>=25){spend(25);ward=4;wardCd=9;burst(x,y+1,z,0x68f7ff);sfx=2;}
                 else if(mana<25)note("Нужно 25 маны");break;
             case CAST:battle.cast(1);break;
             case ROLL:battle.dodge();break;
@@ -136,19 +147,22 @@ final class Game {
         float dt=STEP;time+=dt;day=(day+dt/30)%24;weatherTimer-=dt;
         if(weatherTimer<=0){weather=(weather+1)%WEATHER.length;weatherTimer=weather==2?50:90;}
         ward-=dt;wardCd-=dt;castCd-=dt;hit-=dt;cast-=dt;reach-=dt;landed-=dt;
-        battle.tick(dt);
-        mana=Math.min(100,mana+dt*(battle.surge>0?13:5));
+        aim.tick(dt);battle.tick(dt);
+        mana=Math.min(capacity(),mana+dt*(battle.surge>0?13:5)*(1+(capacity()-100)*.005f));
         boolean running=sprint||autoRun;
         float speed=(running?6:3.3f)*(battle.haste>0?1.52f:1)*(battle.chill>0?.48f:1);
         if(battle.roll>0)speed=0;
         float vx=stickX*cos(yaw)+stickY*sin(yaw),vz=stickX*sin(yaw)-stickY*cos(yaw);
-        float nx=x+vx*speed*dt,nz=z+vz*speed*dt;
+        float xStart=x,zStart=z;float nx=x+vx*speed*dt,nz=z+vz*speed*dt;
         if(!world.blocked(nx,z,.32f))x=nx;
         if(!world.blocked(x,nz,.32f))z=nz;
         stepCrates(dt);
         float movement=len(vx,vz);
-        if(movement>.02f&&cast<=0&&battle.roll<=0&&battle.slash<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
-        pace+=(movement*(running?1.35f:1)-pace)*.17f;stride+=movement*speed*dt*(running?2.45f:3.25f);
+        if(!aim.held&&movement>.02f&&cast<=0&&battle.roll<=0&&battle.slash<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
+        float travel=len(x-xStart,z-zStart);
+        float moving=Math.min(movement,travel/Math.max(.001f,speed*dt));
+        pace+=((battle.roll>0?0:moving)*(running?1.35f:1)-pace)*.17f;
+        if(battle.roll<=0)stride=(stride+travel*(running?2.92f:3.53f))%TAU;
         dy-=dt*16;y+=dy*dt;float floor=ground(x,z);
         if(y<=floor){if(dy<-3)landed=.23f;y=floor;dy=0;}
         if(waypoint&&len(wx-x,wz-z)<2){waypoint=false;note("Отметка достигнута");}
@@ -208,9 +222,9 @@ final class Game {
             }
         }
         if(health<=0){
-            battle.poison=battle.scorch=battle.chill=0;battle.roll=0;
+            aim.cancel();battle.poison=battle.scorch=battle.chill=0;battle.roll=0;
             if(battle.revive>0){battle.revive=0;health=80;ward=4;note("Второе сердце");return;}
-            x=0;z=13;y=ground(x,z);dy=0;health=mana=100;ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
+            x=0;z=13;y=ground(x,z);dy=0;health=100;mana=capacity();ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
     }
     boolean obscured(float x,float y,float z){
         for(int i=0;i<world.blocks.size();i++){

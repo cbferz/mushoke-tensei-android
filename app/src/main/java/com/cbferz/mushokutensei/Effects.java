@@ -128,7 +128,9 @@ final class Effects {
         float phase=1-sat(b.sealTime/.68f);
         boolean cone=s.form==Form.SWEEP,gravity=s.form==Form.GRAVITY;
         if(!cone&&!gravity&&s.form!=Form.NOVA)return;
-        float reach=s.radius*(gravity?1-phase:.1f+.9f*(1-(1-phase)*(1-phase)));
+        float waveRadius=s.radius*(gravity?1-phase:.1f+.9f*(1-(1-phase)*(1-phase)));
+        float reach=cone?waveRadius*cos(b.castElevation):waveRadius;
+        float offset=cone?waveRadius*sin(b.castElevation):0;
         int steps=cone?24:48;
         float size=sin(PI*phase);
         for(int i=0;i<steps;i++){
@@ -136,9 +138,9 @@ final class Effects {
             float next=a+(cone?2.65f:TAU)/steps;
             float dx=sin(a),dz=cos(a),x=b.sealX+dx*reach,z=b.sealZ+dz*reach;
             float u=b.sealX+sin(next)*reach,v=b.sealZ+cos(next)*reach;
-            float y=ground(x,z),h=.39f+size*(.32f+.14f*sin(4*a+phase*TAU));
+            float y=ground(x,z)+offset,h=.39f+size*(.32f+.14f*sin(4*a+phase*TAU));
             m.mat=GLOW;
-            m.beam(x,y+h,z,u,ground(u,v)+h,v,.056f*size,.047f*size,4,s.color);
+            m.beam(x,y+h,z,u,ground(u,v)+h+offset,v,.056f*size,.047f*size,4,s.color);
             if((i&1)!=0)continue;
             float tall=size*(.81f+.45f*sin(i*8.01f));
             if(s.school==EARTH||s.school==FROST){
@@ -153,14 +155,61 @@ final class Effects {
         }
         m.reset();
     }
+    static void charge(Mesh m,Game g,Hero hero){
+        Aim aim=g.aim;
+        if(!aim.held)return;
+        float t=g.time,amount=aim.charge(),radius=.078f+.143f*amount;
+        int c=g.battle.current().color;
+        float x=hero.hand[12],y=hero.hand[13],z=hero.hand[14];
+        m.mat=GLOW;
+        m.oval(x,y,z,radius,radius,radius,10,c);
+        for(int i=0;i<18;i++){
+            float a=i*2.4f+t*(4+amount*4),k=1-(t+i/18f)%1,r=radius+.34f*k;
+            m.beam(x+cos(a)*r,y+(k-.5f)*.53f,z+sin(a)*r,
+                  x+cos(a+.32f)*r,y+(k-.56f)*.53f,z+sin(a+.32f)*r,.018f,0,4,i%3==0?0xffefb7:c);
+        }
+        if(aim.aimed()&&aim.focus>.1f){
+            for(int i=1;i<=16;i++){
+                float f=(i+(t*3)%1)/17;
+                float px=g.x+(aim.x-g.x)*f,py=g.y+Aim.HEIGHT+(aim.y-g.y-Aim.HEIGHT)*f,pz=g.z+(aim.z-g.z)*f;
+                if(len(px-g.x,pz-g.z)<.65f&&Math.abs(py-g.y)<1.9f)continue;
+                m.oval(px,py,pz,.022f,.022f,.022f,4,c);
+            }
+            Spell s=g.battle.current();
+            if(s.form==Form.FIELD||s.form==Form.WALL||s.form==Form.WEATHER)
+                glyph(m,aim.x,aim.z,Math.min(5,s.radius),t,c,false);
+        }
+        m.reset();
+    }
+    static void targets(Mesh m,Game g){
+        Aim aim=g.aim;
+        if(len(g.x,g.z-2)>32)return;
+        for(int i=0;i<Aim.TARGETS.length;i++){
+            if((aim.broken&(1<<i))!=0)continue;
+            float[] p=Aim.TARGETS[i];
+            float h=aim.height(i);
+            int c=aim.held&&aim.target==i?0xff7851:0x68f9ee;
+            m.frame(p[0],h,p[2],g.time+i*2,1);m.mat=GLOW;
+            m.pillar(0,-.48f,0,0,.26f,.48f,5,0x2995bc);
+            m.pillar(0,0,0,.26f,0,.48f,5,c);
+            m.frame(p[0],h,p[2],0,1);
+            for(int j=0;j<24;j++){
+                float a=j*TAU/24+g.time*.37f,u=a+TAU/24;
+                m.beam(.61f*cos(a),.61f*sin(a),0,.61f*cos(u),.61f*sin(u),0,.022f,.022f,4,0xffd26d);
+                if(j%6==0)m.oval(.61f*cos(a),.61f*sin(a),0,.068f,.068f,.068f,4,c);
+            }
+            m.reset();
+        }
+    }
     static void draw(Mesh m,Game g){
+        targets(m,g);
         float t=g.time;Battle b=g.battle;
         if(b.summon>0)familiar(m,b,t);
         if(b.sealTime>0)wave(m,b,ALL[b.lastId]);
         if(b.marked&&len(g.x-b.anchorX,g.z-b.anchorZ)<30)glyph(m,b.anchorX,b.anchorZ,1,t*.64f,0xa08aff,true);
-        if(b.sealTime>0||b.holding){
-            float r=b.holding?1+.76f*b.hold:Math.min(4.6f,b.sealR)*(1.13f-.34f*b.sealTime);
-            glyph(m,b.holding?g.x:b.sealX,b.holding?g.z:b.sealZ,r,t*.74f,ALL[b.lastId].color,true);
+        if(b.sealTime>0||g.aim.held){
+            float r=g.aim.held?1+g.aim.charge():Math.min(4.6f,b.sealR)*(1.13f-.34f*b.sealTime);
+            glyph(m,g.aim.held?g.x:b.sealX,g.aim.held?g.z:b.sealZ,r,t*.74f,g.aim.held?b.current().color:ALL[b.lastId].color,true);
         }
         for(Battle.Zone q:b.zones)if(q.life>0)zone(m,q,t);
         m.mat=GLOW;

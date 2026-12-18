@@ -28,6 +28,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
     private int width,height;
     private TextView status;
     private int keys;
+    private boolean keyboardCast;
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -85,7 +86,10 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
                 case KeyEvent.KEYCODE_SHIFT_LEFT:case KeyEvent.KEYCODE_SHIFT_RIGHT:mask=16;break;
                 case KeyEvent.KEYCODE_SPACE:action=Game.JUMP;break;
                 case KeyEvent.KEYCODE_E:action=Game.TAKE;break;
-                case KeyEvent.KEYCODE_F:action=Game.CAST;break;
+                case KeyEvent.KEYCODE_F:
+                    if(down&&event.getRepeatCount()==0&&!game.aim.held){game.aim.start(0,0);keyboardCast=true;}
+                    if(!down&&keyboardCast){keyboardCast=false;game.aim.release();}
+                    return true;
                 case KeyEvent.KEYCODE_R:action=Game.ROLL;break;
                 case KeyEvent.KEYCODE_X:action=Game.MELEE;break;
                 case KeyEvent.KEYCODE_B:
@@ -120,7 +124,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         synchronized(lock){
             if(now-requested<(game.fast?15000000L:31500000L))return;
             requested=now;
-            if(game.screen!=Game.Screen.PLAY)keys=0;
+            if(game.screen!=Game.Screen.PLAY){keys=0;keyboardCast=false;}
             if(game.dirty||game.started&&SystemClock.uptimeMillis()-savedAt>15000)save();
             if(audio!=null){audio.enabled=game.sound;if(game.sfx!=0){audio.effect=game.sfx;game.sfx=0;}}
             hud.invalidate();
@@ -178,7 +182,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
             k=Math.min(h/720f,w/1120f);if(k<=0)return;
             sx=left;sy=top+(h-720*k)*.5f;
             c.save();c.translate(sx,sy);c.scale(k,k);ui.canvas=c;
-            synchronized(lock){ui.draw(game,w/k);}
+            synchronized(lock){ui.logicalHeight=h/k;ui.draw(game,w/k);}
             ui.canvas=null;c.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent e){
@@ -186,7 +190,11 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
             int a=e.getActionMasked(),i=e.getActionIndex();
             synchronized(lock){
                 if(a==MotionEvent.ACTION_CANCEL)input.release(game);
-                else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)input.up(game,e.getPointerId(i));
+                else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
+                    int id=e.getPointerId(i);
+                    input.move(game,id,(e.getX(i)-sx)/k,(e.getY(i)-sy)/k);
+                    input.up(game,id);
+                }
                 else if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN)
                     game=input.down(game,ui,e.getPointerId(i),(e.getX(i)-sx)/k,(e.getY(i)-sy)/k);
                 else if(a==MotionEvent.ACTION_MOVE)for(int j=0;j<e.getPointerCount();j++)

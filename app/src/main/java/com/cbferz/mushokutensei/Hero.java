@@ -11,7 +11,7 @@ import static com.cbferz.mushokutensei.Math3.*;
 final class Hero {
     static final int VERTICES=22624, INDICES=84120, STRIDE=52;
     final ByteBuffer vertices=direct(VERTICES*STRIDE),indices=direct(INDICES*2);
-    final float[] palette=new float[14*16];
+    final float[] palette=new float[15*16];
     final byte[] png;
     float[] model;
     static ByteBuffer direct(int n){return ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder());}
@@ -31,9 +31,9 @@ final class Hero {
         png=new byte[288216];System.arraycopy(file,start+1612128,png,0,png.length);
     }
     static int region(int joint){
-        if(joint<7)return 0;
-        if(joint<12)return joint==7?1:2;
-        if(joint<17)return joint==12?3:4;
+        if(joint<7)return joint==1?8:0;
+        if(joint<12)return joint==7?1:joint==8?2:13;
+        if(joint<17)return joint==12?3:joint==13?4:14;
         if(joint<60)return joint==38||joint==39?0:joint<37?5:6;
         if(joint<66||joint==90||joint==113)return 7;
         if(joint<90)return 8;
@@ -52,11 +52,16 @@ final class Hero {
         float progress=title?0:1-sat(b.slash/.39f),swing=sin(progress*PI);
         float guard=title?0:sat(b.parry*6);
         float drink=title?0:sin(PI*sat(b.drink/.72f));
-        float charge=title||!b.holding?0:sat(b.hold);
+        float charge=title||!g.aim.held?0:sat(g.aim.time*6);
+        float elevation=g.aim.held?g.aim.elevation:b.castElevation;
+        float aimWeight=Math.max(charge,cast);
         float sweep=(b.chain==1?-1:1)*sin(TAU*progress)*swing;
         float rest=g.screen==Game.Screen.DIALOG&&!title?1:0;
-        boolean twoHands=Grimoire.ALL[b.lastId].cost>=30;
-        float bounce=.026f*pace*(1-cos(2*g.stride))-.125f*crouch-.219f*tuck;
+        boolean twoHands=(g.aim.held?b.current():Grimoire.ALL[b.lastId]).cost>=30;
+        float run=sat((pace-1)/.35f),moving=sat(pace)*(1-air)*(1-tuck);
+        float step=cos(g.stride);
+        float dip=moving*(.36f+(.54f+.43f*run)*step*step);
+        float bounce=-dip*.104f-.125f*crouch-.219f*tuck;
         float[] base=at(title?1.69f:g.x,(title?0:g.y)+bounce,title?13:g.z);
         float[] scale=id();scale[0]=scale[5]=scale[10]=.104f;
         float[] flip=pivot(0,.827f,0,rx(-TAU*roll));
@@ -66,22 +71,38 @@ final class Hero {
         float twist=-.105f*walk-.24f*cast+.78f*sweep+.13f*rest*sin(t*2.7);
         float[] trunk=pivot(0,8.55f,0,mul(rx(lean),ry(twist)));
         bone(7,trunk);
-        float nod=.09f*rest*sin(t*3)-.29f*drink+.19f*tuck+.094f*air*clamp(-g.dy,-1,1);
+        float nod=-aimWeight*elevation*.42f+.09f*rest*sin(t*3)-.29f*drink+.19f*tuck+.094f*air*clamp(-g.dy,-1,1);
         bone(8,mul(trunk,pivot(0,13.68f,0,mul(ry(.075f*sin(t*.9)+.09f*walk),rx(nod)))));
         for(int side=0;side<2;side++){
-            float s=side==0?1:-1,stride=walk*s,knee=Math.max(0,cos(g.stride)*s)*pace*.79f+air*.88f+1.23f*tuck+.94f*crouch;
-            float hip=.62f*stride-knee*.44f-air*(side==0?.45f:.01f)-.6f*tuck-.21f*swing*s;
+            // Solve hip and knee against a planted ankle on the support half-cycle.
+            // In bind space +Z is forward, and the shin inclines back by 0.052 radians.
+            float s=side==0?1:-1,phase=s*step,transfer=Math.max(0,s*sin(g.stride));
+            float stride=-phase*pace;
+            float z=-.19f-(phase*(2.85f+.98f*run)+transfer*transfer*(.64f+1.13f*run))*moving;
+            float rise=transfer*transfer*(1.12f+1.42f*run)*(1+.37f*phase)*moving;
+            float down=7.29f-dip-rise;
+            float flex=(float)Math.acos(clamp((down*down+z*z-26.608f)/26.608f,-1,1));
+            float knee=Math.max(0,flex-.052f)+air*.88f+1.23f*tuck+.94f*crouch;
+            float hip=-(float)Math.atan2(z,down)-.5f*flex-air*(side==0?.45f:.01f)-.6f*tuck-.21f*swing*s;
             float[] thigh=pivot(.796f*s,8.43f,0,rx(hip));
-            bone(1+side*2,thigh);bone(2+side*2,mul(thigh,pivot(.796f*s,4.78f,0,rx(knee))));
-            bone(5+side,pivot(.796f*s,8.7f,0,rx(hip*.72f+.065f*sin(3*t+s)*pace)));
+            float[] shin=mul(thigh,pivot(.796f*s,4.78f,0,rx(knee)));
+            float toe=moving*transfer*(.39f+.32f*run+.38f*phase)+air*.38f+.46f*tuck;
+            bone(1+side*2,thigh);bone(2+side*2,shin);
+            bone(13+side,mul(shin,pivot(.796f*s,1.14f,-.19f,rx(toe-hip-knee))));
+            // Let the coat ride up over the moving knee and trail the leg.
+            float[] cloth=rx(hip*.68f+.09f*moving*sin(g.stride*2+s)+.1f*run);
+            cloth[5]*=1-.44f*moving;cloth[6]*=1-.44f*moving;
+            bone(5+side,pivot(.796f*s,8.7f,0,cloth));
             float lift=side==1?cast*1.35f+reach:cast*(twoHands?1.39f:.17f)+drink*.95f;
-            lift+=.91f*tuck+.67f*charge+.95f*guard;
+            lift+=.91f*tuck+.95f*guard;
+            float direct=side==1||twoHands?1:.24f;
+            lift=lift*(1-charge)+charge*direct*1.41f+direct*aimWeight*elevation*.86f;
             float spread=.51f*air+.04f*sin(t*2)+.36f*charge;
             if(side==1){
                 lift+=swing*(b.chain==2?1.93f:1.35f);
                 spread+=sweep*.93f;
             }else spread+=swing*.52f;
-            float[] shoulder=pivot(1.46f*s,12.52f,-.163f,mul(rx(-stride*.52f-lift+.13f),rz(-s*(1.36f-spread))));
+            float[] shoulder=pivot(1.46f*s,12.52f,-.163f,mul(rx(-stride*.52f*(1-aimWeight)-lift+.13f),rz(-s*(1.36f-spread))));
             float[] arm=mul(trunk,shoulder);
             bone(9+side*2,arm);
             float bend=.28f+.47f*pace+.17f*lift+.37f*tuck+.62f*guard+(side==0?1.56f*drink:0);

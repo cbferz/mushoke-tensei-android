@@ -100,7 +100,7 @@ public final class Checks {
             ui.draw(g,width);expect(ui.find(Math.max(269,width*.228f),383)==Hud.START,"start");
             g.show(PLAY);ui.draw(g,width);
             c.down(g,ui,0,154,480);c.down(g,ui,1,width/2f,350);c.down(g,ui,2,width-122,565);
-            c.move(g,1,width/2f+70,367);expect(g.stickY>.9f&&g.yaw>0&&g.cast>0,"movecast with camera");
+            c.move(g,1,width/2f+70,367);expect(g.stickY>.9f&&g.yaw>0&&g.aim.held,"movecast with camera");
             c.down(g,ui,3,width/2f+140,367);float zoom=g.zoom;c.move(g,3,width/2f+210,367);
             expect(g.zoom<zoom,"pinch");c.release(g);
             expect(g.stickY==0&&!g.sprint,"cancel releases input");
@@ -126,7 +126,7 @@ public final class Checks {
             expect(mesh.count>0&&mesh.count<96000&&Float.isFinite(g.y),"mesh "+s.name);
             Game h=Progress.decode(Progress.encode(g));
             expect(h.battle.current()==s&&h.battle.practice[s.school]==1,"reload "+s.name);
-            ticks(g,81);expect(g.health>0&&g.mana>=0&&g.mana<=100,"survives "+s.name);
+            ticks(g,81);expect(g.health>0&&g.mana>=0&&g.mana<=g.capacity(),"survives "+s.name);
         }
         for(int i=0;i<4;i++)for(int j=0;j<4;j++)if(i!=j){
             Game g=play();Battle b=g.battle;b.prepare(i,j);
@@ -207,7 +207,98 @@ public final class Checks {
             ui.draw(g,w);c.down(g,ui,0,x+871,497);
             expect(g.screen==PLAY&&g.battle.style==2,"choose blade");
             ui.draw(g,w);c.down(g,ui,0,w-122,565);ticks(g,80);c.up(g,0);
-            expect(g.battle.practice[1]==2&&!g.battle.holding,"repeat and release");
+            expect(g.battle.practice[1]==1&&!g.aim.held,"charge and release");
+        }
+    }
+    static void freeCast(){
+        Controls c=new Controls();Layout ui=new Layout();Game g=play();
+        ui.draw(g,1280);c.down(g,ui,3,1158,565);ticks(g,153);
+        expect(g.aim.held&&g.mana==100&&g.battle.practice[0]==0&&g.bolts[0].life==0,"no automatic discharge");
+        expect(g.aim.price()==24&&g.aim.charge()==1,"full charge preview");
+        c.up(g,3);c.up(g,3);
+        expect(!g.aim.held&&g.mana==76&&g.spent==24&&g.battle.practice[0]==1,"one release");
+        expect(g.bolts[0].power==2.5f&&g.bolts[0].target==null,"charge multiplier");
+        g.action(WARD);g.action(WARD);
+        expect(g.spent==49&&g.capacity()==101,"pay once for ward");
+        ticks(g,2400);expect(g.mana==101,"regenerate to expanded maximum");
+        g.action(CAST);expect(g.spent==61&&g.capacity()==102,"remainder counts");
+        g.reward(100);expect(g.mana==102,"level refill");
+        Game h=Progress.decode(Progress.encode(g));
+        expect(h.spent==61&&h.mana==102&&h.capacity()==102,"persist reserve above 100");
+        Map<String,Object> save=Progress.encode(g);save.remove("spentMana");
+        h=Progress.decode(save);expect(h.mana==100&&h.capacity()==100,"old reserve");
+        save.put("spentMana",Integer.MAX_VALUE);
+        expect(Progress.decode(save).capacity()==999,"bounded reserve");
+        g=play();ui.draw(g,1280);c.down(g,ui,1,1158,565);ticks(g,30);c.release(g);
+        expect(!g.aim.held&&g.spent==0,"OS cancellation");
+        c.down(g,ui,1,1158,565);ticks(g,30);ui.draw(g,1280);c.down(g,ui,2,154,286);c.up(g,1);
+        expect(!g.aim.held&&g.spent==0,"cancel button");
+        ui.draw(g,1280);c.down(g,ui,1,1158,565);ticks(g,30);g.show(PAUSE);c.up(g,1);
+        expect(!g.aim.held&&g.spent==0,"pause cancels");
+        g=play();g.aim.start(0,0);ticks(g,125);g.mana=15;
+        expect(g.aim.price()==15&&g.aim.charge()==.25f,"partial charge when low");
+        g.aim.release();expect(g.mana==0&&g.spent==15,"exact partial debit");
+        g=play();g.mana=4;g.aim.start(0,0);g.aim.release();expect(g.spent==0,"failed cast");
+        g=play();g.x=-21;g.z=15;g.y=ground(g.x,g.z);g.aim.start(0,0);g.aim.release();
+        expect(g.bolts[0].target==g.foxes[0]&&g.spent==12,"tap assist");
+        g=play();g.x=-21;g.z=15;g.y=ground(g.x,g.z);ui.draw(g,1280);
+        c.down(g,ui,3,1158,565);c.move(g,3,1190,512);c.up(g,3);
+        expect(g.bolts[0].target==null&&g.bolts[0].vx>0&&g.bolts[0].vy>0,"drag overrides assist");
+        for(int i=0;i<8;i++)for(int j=-1;j<2;j++){
+            g=play();g.yaw=i*Math3.PI/4;g.aim.start(0,0);g.aim.steer(0,j*340+10);
+            g.aim.release();Bolt b=g.bolts[0];
+            float speed=Math3.len(Math3.len(b.vx,b.vz),b.vy);
+            expect(Math.abs(speed-18)<.001f&&b.target==null,"3D speed");
+            if(j==0)expect(b.vx*Math3.sin(g.yaw)-b.vz*Math3.cos(g.yaw)>17.9f,"azimuth");
+            else expect(b.vy*j< -17.99f,"vertical extremes");
+        }
+        g=play();ui.draw(g,1280);c.down(g,ui,1,1158,565);c.down(g,ui,2,154,480);
+        c.move(g,1,1268,565);ticks(g,49);
+        expect(g.aim.manual&&g.yaw>Math3.PI&&g.x>0&&g.spent==0,"turn behind while running");
+        c.up(g,1);expect(g.bolts[0].vz>0&&g.stickY>0,"release while moving");
+        c.up(g,2);
+        for(Grimoire.Spell s:Grimoire.ALL){
+            g=play();g.battle.assign(0,s.id);g.spent=2500;g.mana=200;
+            g.aim.start(0,0);g.aim.steer(15,-18);ticks(g,125);int cost=g.aim.price();
+            g.aim.release();
+            expect(cost==2*s.cost&&g.spent==2500+cost&&g.mana==200-cost&&g.battle.practice[s.school]==1,"charged "+s.name);
+        }
+    }
+    static void archery(){
+        Game g=play();
+        for(int i=0;i<Aim.TARGETS.length;i++){
+            float[] p=Aim.TARGETS[i];float dx=p[0]-g.x,dz=p[2]-g.z;
+            g.yaw=(float)Math.atan2(dx,-dz);g.aim.start(0,0);ticks(g,20);
+            g.aim.elevation=(float)Math.atan2(g.aim.height(i)-g.y-Aim.HEIGHT,Math3.len(dx,dz));
+            g.aim.trace();expect(g.aim.target==i,"reticle target "+i+" "+g.aim.x+" "+g.aim.y+" "+g.aim.z);
+            g.aim.release();ticks(g,65);expect((g.aim.broken&(1<<i))!=0,"projectile target "+i);
+        }
+        expect(g.gems==1&&g.xp==30,"practice prize");
+        Game h=Progress.decode(Progress.encode(g));h.show(PLAY);
+        expect(h.aim.broken==7&&h.aim.reset>0,"range progress");
+        ticks(h,3700);expect(h.aim.broken==0&&h.gems==1,"range reset");
+    }
+    static void gait() throws java.io.IOException {
+        java.nio.file.Path p=java.nio.file.Paths.get("src/main/assets/characters/rudeus.glb");
+        if(!java.nio.file.Files.exists(p))p=java.nio.file.Paths.get("app").resolve(p);
+        Hero hero=new Hero(java.nio.file.Files.readAllBytes(p));Game g=play();
+        expect(Hero.region(8)==2&&Hero.region(9)==13&&Hero.region(13)==4&&Hero.region(14)==14,"independent ankles");
+        for(float speed:new float[]{1,1.35f}){
+            g.pace=speed;
+            for(int frame=0;frame<32;frame++){
+                g.stride=frame*Math3.TAU/32;hero.animate(g,false);
+                float[] a=hero.palette;
+                for(int side=0;side<2;side++){
+                    int thigh=(1+side*2)*16,shin=thigh+16,foot=(13+side)*16;
+                    float cos=a[thigh+5]*a[shin+5]+a[thigh+6]*a[shin+6];
+                    float transfer=Math3.sin(g.stride)*(side==0?1:-1);
+                    if(transfer>.99f)expect(cos<(speed>1?0:.45f),"swing flexion");
+                    if(transfer<=0){
+                        float sole=hero.model[13]+.104f*a[foot+13]-g.y;
+                        expect(Math.abs(sole)<.018f&&a[foot+5]>.999f,"flat planted foot");
+                    }
+                }
+            }
         }
     }
     static void geometry(){
@@ -220,8 +311,8 @@ public final class Checks {
         Game g=play();Mesh mesh=new Mesh();g.action(WARD);g.weather=2;
         for(int i=0;i<60;i++){ticks(g,5);mesh.clear();Actors.build(mesh,g,false);expect(mesh.count<96000,"dynamic mesh budget");}
     }
-    public static void main(String[] args){
-        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();geometry();
+    public static void main(String[] args) throws java.io.IOException {
+        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();
         System.out.println("Passed "+checks+" checks.");
     }
 }

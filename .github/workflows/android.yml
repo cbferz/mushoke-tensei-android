@@ -67,12 +67,12 @@ jobs:
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose --print-certs "$apk"
           sha256sum "$apk"
-          grep -q 'com.cbferz.mushokutensei.grimoire' app/build/outputs/apk/debug/output-metadata.json
+          grep -q 'com.cbferz.mushokutensei.freecast' app/build/outputs/apk/debug/output-metadata.json
 
       - name: Upload parallel install
         uses: actions/upload-artifact@v4
         with:
-          name: aether-grimoire-parallel
+          name: aether-freecast-parallel
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

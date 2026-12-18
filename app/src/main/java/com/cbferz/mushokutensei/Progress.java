@@ -14,7 +14,8 @@ final class Progress {
         for(int i=0;i<b.practice.length;i++)m.put("school"+i,b.practice[i]);
         for(int i=0;i<b.slots.length;i++)m.put("slot"+i,b.slots[i]);
         m.put("schema",3);m.put("active",g.started);m.put("x",g.x);m.put("z",g.z);m.put("yaw",g.yaw);
-        m.put("pitch",g.pitch);m.put("zoom",g.zoom);m.put("health",g.health);m.put("mana",g.mana);
+        m.put("pitch",g.pitch);m.put("zoom",g.zoom);m.put("health",g.health);m.put("mana",g.mana);m.put("spentMana",g.spent);
+        m.put("targets",g.aim.broken);m.put("targetTimer",g.aim.reset);
         m.put("experience",g.xp);m.put("herbs",g.herbs);m.put("crystals",g.gems);m.put("gold",g.gold);
         m.put("potions",g.potions);m.put("power",g.power);m.put("taken",g.taken);m.put("heard",g.heard);
         m.put("weather",g.weather);m.put("weatherLeft",g.weatherTimer);m.put("hour",g.day);m.put("time",g.time);
@@ -33,7 +34,9 @@ final class Progress {
     static Game decode(Map<String,?> m){
         Game g=new Game();boolean old=!m.containsKey("schema");
         g.started=flag(m,"active",old&&m.containsKey("player_x"));
-        g.health=num(m,"health",100,1,100);g.mana=num(m,"mana",100,0,100);
+        g.aim.broken=(int)num(m,"targets",0,0,7);g.aim.reset=num(m,"targetTimer",0,0,60);
+        g.spent=(int)num(m,"spentMana",0,0,(Game.MAX_MANA-100)*Game.MANA_STEP);
+        g.health=num(m,"health",100,1,100);g.mana=num(m,"mana",100,0,g.capacity());
         g.gems=amount(m,"crystals",0);g.herbs=amount(m,"herbs",0);g.potions=amount(m,"potions",3);
         g.xp=amount(m,"experience",0);g.gold=amount(m,"gold",30);
         if(old){g.xp=Math.max(g.xp,((int)num(m,"level",1,1,99)-1)*100);return g;}

@@ -24,10 +24,13 @@ final class Actors {
         m.frame(p.x,ground(p.x,p.z),p.z,p.heading,HEIGHT[i]);
         for(int s:SIDES){
             float a=s*.108f,dz=s*step*.196f,foot=Math.max(0,s*cos(p.phase))*.11f*p.walk;
-            m.beam(a,.82f,0,a,.4f,dz*.46f+.04f,.107f,.079f,7,INK);
-            m.beam(a,.43f,dz*.46f+.04f,a,.108f+foot,dz,.085f,.064f,7,OAK);
+            float reach=len(.712f-foot,dz);
+            float bend=(float)Math.sqrt(Math.max(.0016f,.37f*.37f-.25f*reach*reach));
+            float ky=.464f+foot*.5f+bend*dz/reach,kz=dz*.5f+bend*(.712f-foot)/reach;
+            m.beam(a,.82f,0,a,ky,kz,.107f,.079f,7,INK);
+            m.beam(a,ky+.02f,kz,a,.108f+foot,dz,.085f,.064f,7,OAK);
             m.oval(a,.087f+foot,dz+.04f,.095f,.089f,.161f,6,0x432d29);
-            m.pillar(a,.36f,dz*.42f+.04f,.096f,.097f,.056f,8,BRASS);
+            m.pillar(a,ky-.048f,kz,.096f,.097f,.056f,8,BRASS);
         }
         m.pillar(0,robe?.19f:.59f,0,robe?.36f:chest+.055f,.176f,robe?.73f:.33f,10,coat);
         m.pillar(0,robe?.194f:.59f,0,robe?.367f:chest+.06f,robe?.36f:chest+.05f,.046f,10,BRASS);
@@ -196,11 +199,11 @@ final class Actors {
         m.mat=GLOW;
         for(Game.Bolt p:g.bolts)if(p.life>0){
             int color=p.spell.color;
-            float size=p.spell.form==Grimoire.Form.BURST?.268f:.164f;
+            float size=(p.spell.form==Grimoire.Form.BURST?.268f:.164f)*(1+p.charge);
             if(p.spell.school==Grimoire.EARTH)m.mat=Mesh.STONE;
             m.oval(p.x,p.y,p.z,size,size,size,8,color);
             m.mat=GLOW;
-            m.beam(p.x,p.y,p.z,p.x-p.vx*.085f,p.y-p.vy*.085f,p.z-p.vz*.085f,.143f,.015f,6,color);
+            m.beam(p.x,p.y,p.z,p.x-p.vx*.085f,p.y-p.vy*.085f,p.z-p.vz*.085f,size*.82f,.015f,6,color);
         }
         for(Game.Spark p:g.sparks)if(p.life>0){
             float k=.078f*sat(p.life*3);m.oval(p.x,p.y,p.z,k,k,k,4,p.color);

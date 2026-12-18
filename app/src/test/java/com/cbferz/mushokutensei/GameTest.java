@@ -10,5 +10,8 @@ public class GameTest {
     @Test public void grimoire(){Checks.spells();}
     @Test public void meleeAndCompanions(){Checks.swordAndParty();}
     @Test public void bookInterface(){Checks.bookTouch();}
+    @Test public void freeAimAndMana(){Checks.freeCast();}
+    @Test public void airTargets(){Checks.archery();}
+    @Test public void walkingAndRunning() throws java.io.IOException {Checks.gait();}
     @Test public void meshBudgets(){Checks.geometry();}
 }

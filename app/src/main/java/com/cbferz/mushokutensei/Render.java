@@ -100,7 +100,18 @@ final class Render {
         title=game.screen==Game.Screen.TITLE||game.screen==Game.Screen.RESET
           ||(game.screen==Game.Screen.HELP||game.screen==Game.Screen.SETTINGS)&&game.origin==Game.Screen.TITLE;
         float yaw=title?.045f*sin(game.skyTime*.17):game.yaw,tilt=title?.02f:game.pitch;
-        float range=title?3.16f:game.zoom,tx=title?.52f:game.x,ty=title?1.09f:game.y+1.06f,tz=title?13:game.z;
+        float range=title?3.16f:game.zoom,tx=title?.52f:game.x,ty=title?1.09f:game.y+1.06f-.26f*sat((3.44f-game.zoom)/1.15f),tz=title?13:game.z;
+        Aim aim=game.aim;
+        if(!title&&aim.focus>0){
+            float blend=ease(aim.focus);
+            tilt+=(-aim.elevation-tilt)*blend;
+            range+=(Math.min(game.zoom,3.8f)-range)*blend;
+            float shoulder=1.38f*blend;
+            if(!game.obscured(tx+cos(yaw)*shoulder,ty,tz+sin(yaw)*shoulder)){
+                tx+=cos(yaw)*shoulder;tz+=sin(yaw)*shoulder;
+            }
+            ty+=(game.y+1.39f-ty)*blend;
+        }
         // Frame both speakers from an open side of their conversation axis.
         if(game.screen==Game.Screen.DIALOG&&game.talking!=null&&game.talking.type==Valley.PERSON){
             Valley.Site p=game.talking;
@@ -124,7 +135,10 @@ final class Render {
         aspect=width/(float)height;
         float fov=title?.94f:1.03f;
         float[] proj=perspective(fov,aspect,.065f,195);
+        // Toe the shoulder camera in slightly. The reticle is still the projected ray hit.
+        if(!title)yaw-=.126f*ease(aim.focus)*cos(tilt);
         vp=mul(proj,view(eyeX,eyeY,eyeZ,yaw,tilt));
+        if(aim.held&&aim.aimed()){aim.trace();aim.project(vp);}
         float[] rot=mul(ry(-yaw),rx(-tilt));
         skyRotation=new float[]{rot[0]/proj[0],rot[1]/proj[0],rot[2]/proj[0],rot[4]/proj[5],rot[5]/proj[5],rot[6]/proj[5],rot[8],rot[9],rot[10]};
         float hour=title?9.6f:game.day,phase=(hour-6)*TAU/24;
@@ -146,9 +160,10 @@ final class Render {
         p.matrix("lightVP",shadow);
         Game.Bolt active=null;
         for(Game.Bolt bolt:game.bolts)if(bolt.life>0){active=bolt;break;}
-        int col=active==null?0xffffff:active.spell.color;
+        int col=game.aim.held?Mesh.tint(game.battle.current().color,.26f+.21f*game.aim.charge()):active==null?0xffffff:active.spell.color;
         p.vec("radiance",(col>>16&255)/255f,(col>>8&255)/255f,(col&255)/255f);
-        if(active!=null&&!title)p.vec("spell",active.x,active.y,active.z);
+        if(game.aim.held&&!title)p.vec("spell",hero.hand[12],hero.hand[13],hero.hand[14]);
+        else if(active!=null&&!title)p.vec("spell",active.x,active.y,active.z);
         else p.vec("spell",0,-100,0);
         p.vec("sun",sunX,sunY,sunZ);p.vec("eye",eyeX,eyeY,eyeZ);p.vec("air",r,g,b);
         p.vec("actor",title?1.69f:game.x,0,title?13:game.z);
@@ -180,7 +195,7 @@ final class Render {
         }
         draw(stream,dynamic.count);
         Program p=z?heroDepth:avatar;prepare(p,game,z);
-        p.matrix("model",hero.model);glUniformMatrix4fv(p.loc("bones[0]"),14,false,hero.palette,0);
+        p.matrix("model",hero.model);glUniformMatrix4fv(p.loc("bones[0]"),15,false,hero.palette,0);
         glBindBuffer(GL_ARRAY_BUFFER,names[3]);
         glEnableVertexAttribArray(3);glEnableVertexAttribArray(4);
         glVertexAttribPointer(0,3,GL_FLOAT,false,Hero.STRIDE,0);
@@ -193,7 +208,7 @@ final class Render {
     }
     void frame(Game game){
         camera(game);hero.animate(game,title);dynamic.clear();
-        Actors.build(dynamic,game,title);if(!title)Effects.sword(dynamic,game,hero);buffer(dynamic,stream,GL_STREAM_DRAW);
+        Actors.build(dynamic,game,title);if(!title){Effects.sword(dynamic,game,hero);Effects.charge(dynamic,game,hero);}buffer(dynamic,stream,GL_STREAM_DRAW);
         if(game.detail){
             glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glBindFramebuffer(GL_FRAMEBUFFER,names[2]);
             glClear(GL_DEPTH_BUFFER_BIT);glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.5f,2);

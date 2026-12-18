@@ -8,9 +8,9 @@ import static com.cbferz.mushokutensei.Math3.*;
 final class Controls {
     private int stick=-1,run=-1,look=-1,pinch=-1,magic=-1;
     private float oldX,oldY,span;
-    void release(Game g){stick=run=look=pinch=magic=-1;g.battle.holding=false;g.battle.hold=0;g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
+    void release(Game g){stick=run=look=pinch=magic=-1;g.aim.cancel();g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
     void up(Game g,int id){
-        if(id==magic){magic=-1;g.battle.holding=false;g.battle.hold=0;}
+        if(id==magic){magic=-1;g.aim.release();}
         if(id==run){run=-1;g.sprint=false;}
         if(id==stick){stick=-1;g.autoRun=false;g.stickX=g.stickY=0;}
         if(id==look){look=pinch=-1;}
@@ -22,6 +22,7 @@ final class Controls {
         g.autoRun=d>=95;g.stickX=a*v;g.stickY=b*v;
     }
     void move(Game g,int id,float x,float y){
+        if(id==magic)g.aim.steer(x,y);
         if(id==stick)axis(g,x,y);
         if(id==look){
             if(pinch<0){
@@ -62,11 +63,12 @@ final class Controls {
         }
         if(action>=Book.QUICK&&action<Book.QUICK+4){b.switchSlot(action-Book.QUICK);return g;}
         switch(action){
+            case Book.CANCEL:g.aim.cancel();magic=-1;break;
             case Book.OPEN:b.open();break;
             case Book.TRAIN:Guild.talk(g,false);break;
             case Book.TEAM:Guild.talk(g,true);break;
             case Game.CAST:
-                magic=id;g.action(Game.CAST);b.holding=true;b.hold=0;break;
+                if(!g.aim.held){magic=id;g.aim.start(x,y);}break;
             case START:g.show(PLAY);g.dirty=true;break;
             case PAUSE_GAME:g.show(PAUSE);break;
             case BACK:g.back();break;

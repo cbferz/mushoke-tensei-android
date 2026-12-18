@@ -26,6 +26,7 @@ abstract class Hud {
     final int[] ids=new int[28];
     final float[] zones=new float[112];
     int count;
+    float logicalHeight=720;
     float w,mid,mapX,mapY,mapK;
     abstract void rect(float x,float y,float width,float height,float radius,int color);
     abstract void line(float x,float y,float a,float b,float stroke,int color);
@@ -90,13 +91,14 @@ abstract class Hud {
                 option("Тени и растительность",g.detail?"Высокие":"Низкие",QUALITY,382);
                 option("Частота кадров",g.fast?"60 кадров/с":"30 кадров/с",FPS,477);break;
             case HELP:
-                panel("Управление",900,552);
-                String[] a={"Движение","Обзор","Гримуар","Ячейки I–IV","Магия","Клинок","Уклонение","Ладонь"};
+                panel("Управление",900,606);
+                String[] a={"Движение","Обзор","Гримуар","Ячейки I–IV","Магия","Клинок","Уклонение","Ладонь","Тренировка"};
                 String[] b={"Стик слева. Для бега отведи его до края","Веди пальцем, двумя меняй масштаб",
                     "Книга вверху. Выбери чары и ячейку","Касайся ячеек внизу, чтобы менять чары",
-                    "Нажми для атаки. Удерживай для усиления","Значок меча. Стиль выбирается в книге",
-                    "Бирюзовая стрелка над атакой — перекат","Говори, учись, собирай ресурсы и отдыхай"};
-                for(int i=0;i<a.length;i++){text(a[i],mid-392,229+48*i,22,GOLD);text(b[i],mid-197,229+48*i,22,PAPER);}
+                    "Зажми, веди прицел и отпусти для выстрела","Значок меча. Стиль выбирается в книге",
+                    "Бирюзовая стрелка над атакой — перекат","Говори, учись, собирай ресурсы и отдыхай",
+                    "Сбей три кристалла в кольцах над мостом"};
+                for(int i=0;i<a.length;i++){text(a[i],mid-392,201+49*i,22,GOLD);text(b[i],mid-197,201+49*i,22,PAPER);}
                 break;
         }
         if(g.hintTime>0){
@@ -116,12 +118,12 @@ abstract class Hud {
         for(int s:Actors.SIDES){line(x+s*37,119,x+s*128,119,1,HALO);diamond(x+s*133,119,4,GOLD);}
         line(x,67,x,99,2,GOLD);line(x,138,x,167,2,GOLD);
         label("Долина Эфира",x,222,65,PAPER,1,true);
-        center("Г  Р  И  М  У  А  Р      С  Т  И  Х  И  Й",x,282,18,GOLD);
+        center("С  В  О  Б  О  Д  Н  Ы  Й      К  А  С  Т",x,282,18,GOLD);
         btn(START,g.started?"Продолжить":"Войти в долину",x,383,374,true);
         if(g.started)btn(NEW,"Новая игра",x,460,374,false);
         btn(SETTINGS_BTN,"Настройки",x,g.started?537:460,374,false);
         btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
-        text("AETHER VALLEY     /     1.1",42,685,16,DIM);
+        text("AETHER VALLEY     /     1.2",42,685,16,DIM);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);
@@ -140,8 +142,8 @@ abstract class Hud {
     void controls(Game g){
         if(g.hit>0)fade(w*.3f,0x77de3322,0x00de3322);
         rect(30,26,318,90,20,GLASS);diamond(79,71,34,GOLD);center(""+g.level(),79,70,26,GOLD);
-        bar(129,52,146,g.health/100,0xffff8169);bar(129,82,146,g.mana/100,SEA);
-        center(""+(int)g.health,308,57,19,PAPER);center(""+(int)g.mana,308,87,19,PAPER);
+        bar(129,52,146,g.health/100,0xffff8169);bar(129,82,119,g.mana/g.capacity(),SEA);
+        center(""+(int)g.health,308,57,19,PAPER);center((int)g.mana+"/"+g.capacity(),297,87,17,SEA);
         orb(OPEN_MAP,6,w-244,67,34,GOLD,true);orb(OPEN_BAG,7,w-155,67,34,GOLD,true);orb(PAUSE_GAME,8,w-66,67,34,PAPER,true);
         String place=PLACE_NAMES[g.world.place(g.x,g.z)];
         rect(mid-151,24,302,76,23,GLASS);
@@ -179,6 +181,9 @@ abstract class Hud {
     void bag(Game g){
         panel("Сумка путника",870,577);
         center("Уровень "+g.level()+"     ·     Опыт "+(g.xp%100)+" / 100     ·     Урон "+g.damage()+"     ·     Золото "+g.gold,mid,226,23,GOLD);
+        String mana=g.capacity()==Game.MAX_MANA?"Запас маны достиг предела":
+            "До следующего увеличения потрать "+(Game.MANA_STEP-g.spent%Game.MANA_STEP)+" маны";
+        center("Запас маны  "+g.capacity()+"    ·    "+mana,mid,620,19,SEA);
         String[] names={"Зелье исцеления","Лунная мята","Кристалл эфира"};
         String[] notes={"+45 здоровья","2 веточки на зелье","3 кристалла дают +7 урона"};
         int[] amounts={g.potions,g.herbs,g.gems},actions={DRINK,BREW,UPGRADE};String[] verbs={"Выпить","Сварить","Усилить чары"};

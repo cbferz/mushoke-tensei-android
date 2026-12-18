@@ -13,8 +13,8 @@ android {
         applicationId = "com.cbferz.mushokutensei"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.1.0"
+        versionCode = 13
+        versionName = "1.2.0"
     }
     signingConfigs {
         if (canSign) create("release") {
@@ -26,7 +26,7 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = if (providers.gradleProperty("standalone").isPresent) ".grimoire" else ".debug"
+            applicationIdSuffix = if (providers.gradleProperty("standalone").isPresent) ".freecast" else ".debug"
             versionNameSuffix = "-debug"
         }
         getByName("release") {
