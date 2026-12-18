@@ -26,7 +26,7 @@ final class Valley {
     static final float[][] DENS={{-21,10},{-31,12},{-37,18},{26,-27},{34,-33},{-9,43},{31,26},{-29,-32}};
     static final class Site {
         final int type,id,bit;
-        final float homeX,homeZ;
+        float homeX,homeZ;
         float x,z,heading,walk,gesture,phase;boolean greeted;
         Site(int t,int i,int b,float a,float c){type=t;id=i;bit=b;x=homeX=a;z=homeZ=c;}
         String name(){return type==PERSON?(id<6?NAMES[id]:Guild.NAMES[id-6]):LABEL[type];}

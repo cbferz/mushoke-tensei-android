@@ -311,8 +311,103 @@ public final class Checks {
         Game g=play();Mesh mesh=new Mesh();g.action(WARD);g.weather=2;
         for(int i=0;i<60;i++){ticks(g,5);mesh.clear();Actors.build(mesh,g,false);expect(mesh.count<96000,"dynamic mesh budget");}
     }
+    static void atlas(){
+        Layout ui=new Layout();Controls c=new Controls();
+        for(int w:new int[]{1120,1280,1600}){
+            Game g=play();
+            ui.draw(g,w);c.down(g,ui,0,w/2,50);expect(g.screen==ATLAS,"atlas on HUD");
+            for(int i=0;i<8;i++){
+                ui.draw(g,w);c.down(g,ui,0,w/2-444+i*127,144);
+                expect(g.j.tab==i,"select tab");
+                ui.draw(g,w);
+                for(int n=0;n<ui.count;n++){
+                    float x=ui.zones[4*n],y=ui.zones[4*n+1];
+                    expect(x>0&&x<w&&y>0&&y<720&&ui.find(x,y)==ui.ids[n],"unobscured button");
+                }
+            }
+            Atlas.open(g,0);ui.draw(g,w);c.down(g,ui,0,w/2-331,277);
+            expect(g.j.area==Journey.SKY&&g.screen==PLAY,"sky card");
+            g.j.trade(5);g.j.go(Journey.SAND);g.gold=999;g.spend(100);
+            expect(g.mana==999&&g.spent==0,"sandbox free cast");
+            Atlas.open(g,4);ui.draw(g,w);g=c.down(g,ui,0,w/2+326,401);
+            expect(!g.j.sandbox&&g.gold==30&&g.j.area==Journey.SKY,"restore snapshot");
+        }
+    }
+    static void adventure(){
+        Mesh mesh=new Mesh();Game g=play();Journey j=g.j;
+        g.foxes[0].hp=11;g.x=1;g.z=10;
+        for(int i=1;i<=8;i++){
+            j.go(i);ticks(g,5);mesh.clear();Actors.build(mesh,g,false);
+            expect(mesh.count>100&&mesh.count<250000&&mesh.data.position()==mesh.count*Mesh.BYTES,"expedition budget "+i+" "+mesh.count);
+            expect(!g.blocked(g.x,g.z,.32f),"safe arrival "+i);
+            if(g.foxes.length>0)g.foxes[0].hp=33;
+            Game h=Progress.decode(Progress.encode(g));
+            expect(h.j.area==i&&g.x==h.x&&g.z==h.z&&h.screen==TITLE,"restore expedition");
+            expect(h.foxes.length==0||h.foxes[0].hp==33,"restore enemy hp");
+            h.j.go(0);expect(h.x==1&&h.z==10&&h.foxes[0].hp==11,"valley retained");
+        }
+        j.go(Journey.SKY);float height=j.altitude;g.action(JUMP);ticks(g,45);
+        expect(g.y>height+1,"fly up");g.action(ROLL);expect(j.altitude==height,"descend");
+        g.battle.damage(g.foxes[0],1000,0x123456);expect(j.dragon==1,"hatch");
+        j.go(Journey.DEEP);ticks(g,120);float air=j.shield;j.use();
+        expect(air<50&&j.shield==60,"air");
+        for(float[] t:Journey.TOMES){g.x=t[0];g.z=t[1];j.use();}
+        expect(j.books==7,"all tomes");j.ocean(1);expect(j.ice>0,"ice");
+        j.go(Journey.SONG);j.tune(2);expect(j.melody==0,"wrong note");
+        for(int n:Journey.MELODY)j.tune(n);
+        expect(j.contract==1&&j.transport==2,"whale contract");
+        g.x=-10;g.z=-11;int gems=g.gems;ticks(g,60);expect(g.gems==gems+3,"yearly gift");
+        j.go(Journey.LAND);g.gold=900;
+        for(int n=0;n<3;n++)j.council(0);j.council(1);
+        j.crater(-8,3,4);expect(!j.standing(0)&&j.floor(-8,3)<0,"destruction");
+        j.council(5);expect(j.standing(0),"repair");
+        for(int n=0;n<6;n++)j.disaster(n);
+        expect(j.history==63&&j.rift&&j.live()==4&&j.season==3,"six events");
+        j.go(Journey.SAND);expect(j.floor(-12,11)==0,"craters stay local");
+        j.go(Journey.LAND);expect(j.floor(-12,11)<-1,"crater persists");
+        g.battle.ally=6;for(int n=0;n<3;n++)j.life(3);
+        for(int n=0;n<24;n++)j.life(1);j.life(4);j.life(5);
+        expect(g.screen==SUCCESSION&&j.family,"heir confirmation");
+        int spent=g.spent;j.inherit();
+        expect(j.age==16&&j.generation==2&&j.academy&&j.town==3&&g.spent==spent/2,"inherit world");
+        Game h=Progress.decode(Progress.encode(g));
+        expect(h.j.generation==2&&h.j.history==63&&h.j.books==7&&h.j.contract==1&&h.j.town==3,"world history");
+    }
+    static void maze(){
+        Game g=play();Journey j=g.j;j.go(Journey.RUINS);
+        int[] steps={-1,1,-33,33};
+        for(int level=1;level<=3;level++){
+            Set<Integer> seen=new HashSet<>();Queue<Integer> queue=new ArrayDeque<>();
+            queue.add(16+29*33);
+            while(!queue.isEmpty()){
+                int v=queue.remove();
+                if(g.blocked(v%33-16,v/33-16,.32f)||!seen.add(v))continue;
+                for(int d:steps)queue.add(v+d);
+            }
+            for(Game.Fox f:g.foxes){
+                expect(seen.contains((int)f.x+16+((int)f.z+16)*33),"path to guard "+level);
+                g.battle.damage(f,9999,0xabcdef);
+            }
+            j.use();
+        }
+        expect(j.area==Journey.LAND&&j.staff==1,"dungeon reward");
+    }
+    static void runes(){
+        for(int school=0;school<5;school++)for(int shape=0;shape<6;shape++){
+            Game g=play();Forge f=g.j.forge;
+            f.v[0]=school;f.v[1]=shape;f.v[3]=4;f.v[5]=4;f.build();f.slot=0;
+            g.action(CAST);expect(g.mana<100&&g.battle.current()==f.spell,"rune cast");
+            int count=0;for(Game.Bolt b:g.bolts)if(b.life>0){
+                count++;expect(b.speed==46&&b.spin==4&&b.coat==0&&b.guided==(shape==4),"projectile attributes");
+            }
+            expect(count==(shape==1?5:shape==3?2:shape==5?0:1),"shape");
+            Game h=Progress.decode(Progress.encode(g));
+            expect(h.j.forge.slot==0&&Arrays.equals(f.v,h.j.forge.v),"rune round trip");
+            ticks(g,75);
+        }
+    }
     public static void main(String[] args) throws java.io.IOException {
-        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();
+        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();
         System.out.println("Passed "+checks+" checks.");
     }
 }

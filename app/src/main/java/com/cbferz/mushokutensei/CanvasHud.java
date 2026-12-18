@@ -4,6 +4,15 @@ import android.graphics.*;
 
 final class CanvasHud extends Hud {
     Canvas canvas;
+    final Bitmap[] covers=new Bitmap[3];
+    void art(int i,float x,float y,float w,float h){
+        Bitmap b=covers[i];if(b==null)return;
+        float scale=Math.max(w/b.getWidth(),h/b.getHeight());
+        float dx=(b.getWidth()*scale-w)*.5f,dy=(b.getHeight()*scale-h)*.5f;
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0xffffffff);paint.setFilterBitmap(true);
+        canvas.save();canvas.clipRect(x,y,x+w,y+h);
+        canvas.drawBitmap(b,null,new RectF(x-dx,y-dy,x+w+dx,y+h+dy),paint);canvas.restore();
+    }
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     final Typeface face=Typeface.create("sans-serif-medium",Typeface.NORMAL);
     final Typeface titleFace=Typeface.create("serif",Typeface.NORMAL);

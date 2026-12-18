@@ -45,7 +45,11 @@ final class Hero {
     void animate(Game g,boolean title){
         Battle b=g.battle;
         float t=g.skyTime,pace=title?0:g.pace,walk=sin(g.stride)*pace;
-        float air=title?0:sat((g.y-Valley.ground(g.x,g.z))*4);
+        float air=title?0:sat((g.y-g.floor(g.x,g.z))*4);
+        boolean aboard=!title&&g.j.aerial()&&g.j.transport==0;
+        float swim=!title&&g.j.area==Journey.DEEP?sat(pace):0;
+        float glide=!title&&g.j.aerial()&&!aboard?sat(pace):0;
+        if(aboard){pace=walk=air=0;}
         float cast=title?0:sat(g.cast*4),reach=title?0:sat(g.reach*4),hit=title?0:sat(g.hit*3);
         float crouch=title?0:sin(PI*sat(g.landed/.23f));
         float roll=title?0:sat(b.roll/.48f),tuck=sin(roll*PI);
@@ -57,21 +61,24 @@ final class Hero {
         float aimWeight=Math.max(charge,cast);
         float sweep=(b.chain==1?-1:1)*sin(TAU*progress)*swing;
         float rest=g.screen==Game.Screen.DIALOG&&!title?1:0;
-        boolean twoHands=(g.aim.held?b.current():Grimoire.ALL[b.lastId]).cost>=30;
+        boolean twoHands=g.j.forge.slot==b.active&&g.j.forge.v[1]==3||(g.aim.held?b.current():Grimoire.ALL[b.lastId]).cost>=30;
         float run=sat((pace-1)/.35f),moving=sat(pace)*(1-air)*(1-tuck);
         float step=cos(g.stride);
         float dip=moving*(.36f+(.54f+.43f*run)*step*step);
+        if(!title&&g.j.crouch)crouch=1;
         float bounce=-dip*.104f-.125f*crouch-.219f*tuck;
         float[] base=at(title?1.69f:g.x,(title?0:g.y)+bounce,title?13:g.z);
-        float[] scale=id();scale[0]=scale[5]=scale[10]=.104f;
+        float[] scale=id();scale[0]=scale[5]=scale[10]=.104f*(title?1:g.j.age<18?.95f:1.04f);
         float[] flip=pivot(0,.827f,0,rx(-TAU*roll));
+        float dive=(.91f*swim+.44f*glide)*(1-aimWeight);
+        flip=mul(flip,pivot(0,.82f,0,rx(dive)));
         model=mul(base,mul(ry(title?-.55f:g.facing),mul(flip,scale)));
         bone(0,id());
         float lean=.082f*pace+.46f*reach-.17f*hit+.017f*sin(t*2)+.32f*crouch+.48f*tuck+.16f*swing;
         float twist=-.105f*walk-.24f*cast+.78f*sweep+.13f*rest*sin(t*2.7);
         float[] trunk=pivot(0,8.55f,0,mul(rx(lean),ry(twist)));
         bone(7,trunk);
-        float nod=-aimWeight*elevation*.42f+.09f*rest*sin(t*3)-.29f*drink+.19f*tuck+.094f*air*clamp(-g.dy,-1,1);
+        float nod=-dive*.68f-aimWeight*elevation*.42f+.09f*rest*sin(t*3)-.29f*drink+.19f*tuck+.094f*air*clamp(-g.dy,-1,1);
         bone(8,mul(trunk,pivot(0,13.68f,0,mul(ry(.075f*sin(t*.9)+.09f*walk),rx(nod)))));
         for(int side=0;side<2;side++){
             // Solve hip and knee against a planted ankle on the support half-cycle.
@@ -83,6 +90,7 @@ final class Hero {
             float down=7.29f-dip-rise;
             float flex=(float)Math.acos(clamp((down*down+z*z-26.608f)/26.608f,-1,1));
             float knee=Math.max(0,flex-.052f)+air*.88f+1.23f*tuck+.94f*crouch;
+            knee+=swim*(.25f+.21f*sin(6*t+s*PI/2));
             float hip=-(float)Math.atan2(z,down)-.5f*flex-air*(side==0?.45f:.01f)-.6f*tuck-.21f*swing*s;
             float[] thigh=pivot(.796f*s,8.43f,0,rx(hip));
             float[] shin=mul(thigh,pivot(.796f*s,4.78f,0,rx(knee)));
@@ -97,7 +105,8 @@ final class Hero {
             lift+=.91f*tuck+.95f*guard;
             float direct=side==1||twoHands?1:.24f;
             lift=lift*(1-charge)+charge*direct*1.41f+direct*aimWeight*elevation*.86f;
-            float spread=.51f*air+.04f*sin(t*2)+.36f*charge;
+            float spread=(.82f*swim+.29f*glide)*(1-aimWeight)+.51f*air+.04f*sin(t*2)+.36f*charge;
+            lift+=swim*(.85f+.79f*sin(4*t+s*1.52f))*(1-aimWeight);
             if(side==1){
                 lift+=swing*(b.chain==2?1.93f:1.35f);
                 spread+=sweep*.93f;

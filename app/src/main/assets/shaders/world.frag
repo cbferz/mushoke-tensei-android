@@ -9,7 +9,7 @@ flat in int kind;
 uniform sampler2D atlas;
 uniform sampler2DShadow depthMap;
 uniform vec3 sun,air,eye,actor,spell,radiance;
-uniform float day,time,cloud,mist,shadows,flash;
+uniform float realm,season,day,time,cloud,mist,shadows,flash;
 out vec4 color;
 float light(){
     vec3 p=shadow.xyz*.5+.5;
@@ -83,6 +83,15 @@ void main(){
     }
     c+=radiance*.72*(1.-smoothstep(.0,2.25,distance(spell,pos)));
     if(kind==1||kind==5)c*=.65+.35*smoothstep(.0,.57,length(pos.xz-actor.xz));
+    if(realm==2.){
+        float wave=noise(pos.xz*.58+pos.y*.31+time*.31);
+        c=c*vec3(.61,.96,1.11)+vec3(.11,.29,.27)*smoothstep(.72,.92,wave);
+    }
+    if(realm==6.)c+=vec3(.45,.28,.14)*albedo*(1.-smoothstep(.0,7.,length(pos.xz)));
+    if((realm==0.||realm==4.)&&(kind==1||kind==2||kind==7)){
+        if(season==2.)c*=vec3(1.46,.79,.58);
+        if(season==3.)c=mix(c,vec3(.78,.89,.98)*tint,.8*smoothstep(.03,.65,n.y));
+    }
     float fog=1.-exp(-dist*dist*mist);
     c=mix(c,air,min(.96,fog));
     color=vec4(c,1.);

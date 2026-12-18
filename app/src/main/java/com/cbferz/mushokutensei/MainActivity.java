@@ -1,6 +1,9 @@
 package com.cbferz.mushokutensei;
 
 import android.app.Activity;
+import android.content.Intent;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
 import android.content.SharedPreferences;
 import android.graphics.*;
 import android.opengl.GLSurfaceView;
@@ -39,7 +42,12 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         surface.setEGLContextClientVersion(3);surface.setEGLConfigChooser(8,8,8,8,24,0);
         surface.setPreserveEGLContextOnPause(true);surface.setRenderer(this);
         surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
-        root.addView(surface);hud=new Overlay();root.addView(hud);
+        root.addView(surface);hud=new Overlay();
+        String[] cards={"sky","deep","song"};
+        for(int i=0;i<cards.length;i++)try(InputStream in=getAssets().open("atlas/"+cards[i]+".jpg")){
+            hud.ui.covers[i]=BitmapFactory.decodeStream(in);
+        }catch(IOException e){android.util.Log.w("Valley","Missing illustration",e);}
+        root.addView(hud);
         status=new TextView(this);status.setBackgroundColor(Hud.INK);status.setGravity(Gravity.CENTER);
         status.setTextColor(Hud.GOLD);status.setTextSize(23);status.setText("Долина Эфира   ·   Загрузка мира…");
         root.addView(status);setContentView(root);immersive();
@@ -107,9 +115,72 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
             return true;
         }
     }
+    private void chooseFile(int code){
+        Intent i=new Intent(code==3?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");
+        if(code==3)i.putExtra(Intent.EXTRA_TITLE,"Aether-Valley.json");
+        try{startActivityForResult(i,code);}
+        catch(android.content.ActivityNotFoundException e){game.note("Нет системного выбора файлов");}
+    }
+    private Game loadDocument(android.net.Uri uri)throws Exception{
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            byte[] buf=new byte[4096];int n;
+            while((n=in.read(buf))!=-1){
+                if(data.size()+n>65536)throw new IOException("Save file too large");
+                data.write(buf,0,n);
+            }
+        }
+        JSONObject obj=new JSONObject(data.toString("UTF-8"));
+        if(obj.getInt("schema")!=4||!obj.getBoolean("active"))throw new IOException("Invalid save");
+        Map<String,Object> fields=Progress.encode(new Game());
+        for(String k:fields.keySet()){
+            Object value=obj.get(k);
+            if(fields.get(k) instanceof Boolean?!(value instanceof Boolean):!(value instanceof Number))
+                throw new IOException("Bad field");
+            fields.put(k,value);
+        }
+        fields.put("taken",obj.getLong("taken"));
+        for(int i=0;i<5;i++)if(obj.has("expHp"+i))fields.put("expHp"+i,obj.getDouble("expHp"+i));
+        return Progress.decode(fields);
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if((code!=3&&code!=4)||result!=RESULT_OK||data==null||data.getData()==null)return;
+        final android.net.Uri uri=data.getData();
+        final Map<String,Object> snapshot;
+        final Game original;
+        synchronized(lock){
+            if(game.j.sandbox)return;
+            original=game;snapshot=Progress.encode(game);
+        }
+        new Thread(()->{
+            try{
+                if(code==3){
+                    try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                        out.write(new JSONObject(snapshot).toString().getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                Game restored=code==4?loadDocument(uri):null;
+                runOnUiThread(()->{
+                    synchronized(lock){
+                        if(isFinishing()||isDestroyed()||original!=game)return;
+                        if(restored!=null){
+                            if(game.screen!=Game.Screen.ATLAS||game.j.sandbox){game.note("Загрузка отменена");return;}
+                            input.release(game);hud.ui.count=0;game=restored;
+                            game.show(Game.Screen.PLAY);save();
+                        }
+                        game.note(code==3?"Сохранение экспортировано":"Игра загружена");
+                    }
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{synchronized(lock){game.note("Не удалось "+(code==3?"записать":"прочитать")+" сохранение");}});
+            }
+        },"Valley files").start();
+    }
     private void save(){
-        SharedPreferences.Editor e=getSharedPreferences(SAVE,MODE_PRIVATE).edit();
-        for(Map.Entry<String,Object> item:Progress.encode(game).entrySet()){
+        SharedPreferences.Editor e=getSharedPreferences(SAVE,MODE_PRIVATE).edit().clear();
+        for(Map.Entry<String,Object> item:(game.j.sandbox?game.j.before:Progress.encode(game)).entrySet()){
             String k=item.getKey();Object v=item.getValue();
             if(v instanceof Boolean)e.putBoolean(k,(Boolean)v);
             if(v instanceof Integer)e.putInt(k,(Integer)v);
@@ -199,6 +270,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
                     game=input.down(game,ui,e.getPointerId(i),(e.getX(i)-sx)/k,(e.getY(i)-sy)/k);
                 else if(a==MotionEvent.ACTION_MOVE)for(int j=0;j<e.getPointerCount();j++)
                     input.move(game,e.getPointerId(j),(e.getX(j)-sx)/k,(e.getY(j)-sy)/k);
+                if(game.fileRequest!=0){int code=game.fileRequest;game.fileRequest=0;chooseFile(code);}
             }
             invalidate();return true;
         }

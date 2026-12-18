@@ -27,7 +27,7 @@ final class Controls {
         if(id==look){
             if(pinch<0){
                 g.yaw=(g.yaw+(x-oldX)*.005f)%TAU;
-                g.pitch=clamp(g.pitch+(y-oldY)*.004f,-.15f,1.15f);
+                g.pitch=clamp(g.pitch+(y-oldY)*.004f,g.j.free()||g.j.first?-1.35f:-.15f,1.15f);
             }
             oldX=x;oldY=y;
         }
@@ -47,6 +47,18 @@ final class Controls {
         }
         Game.Screen prev=g.screen;
         Battle b=g.battle;
+        if(g.j.sandbox&&(action==HOME||g.screen==ATLAS&&action==Atlas.ACT+5&&g.j.tab==4)){
+            g=Progress.decode(g.j.before);g.show(action==HOME?TITLE:PLAY);g.dirty=true;
+            release(g);ui.count=0;return g;
+        }
+        if(g.screen==ATLAS){
+            Atlas.action(g,action);ui.count=0;release(g);return g;
+        }
+        if(action==Atlas.CAST){
+            if(g.screen==SUCCESSION)g.j.inherit();
+            else if(g.screen==LOAD){g.show(ATLAS);g.fileRequest=4;}
+            ui.count=0;return g;
+        }
         if(g.screen==BOOK){
             if(action>=Book.PAIR_ID){int pair=action-Book.PAIR_ID;b.prepare(pair/4,pair%4);}
             else if(action>=Book.STYLE_ID){b.style=action-Book.STYLE_ID;g.dirty=true;g.show(PLAY);g.note(Battle.STYLES[b.style]);}
@@ -72,7 +84,9 @@ final class Controls {
             case START:g.show(PLAY);g.dirty=true;break;
             case PAUSE_GAME:g.show(PAUSE);break;
             case BACK:g.back();break;
-            case OPEN_MAP:g.show(MAP);break;
+            case Atlas.OPEN:Atlas.open(g,0);break;
+            case Atlas.USE:g.j.use();break;
+            case OPEN_MAP:if(g.j.area!=0)Atlas.open(g,0);else g.show(MAP);break;
             case OPEN_BAG:g.show(BAG);break;
             case SETTINGS_BTN:g.show(SETTINGS);break;
             case HELP_BTN:g.show(HELP);break;

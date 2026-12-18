@@ -7,6 +7,8 @@ import static com.cbferz.mushokutensei.Math3.*;
 final class Mesh {
     static final int PLAIN=0, GROUND=1, LEAF=2, WATER=3, GLOW=4, WOOD=5, STONE=6, GRASS=7, LAMP=8, TILE=9;
     static final int BYTES=28;
+    Game game;
+    float floor(float x,float z){return game==null?Valley.ground(x,z):game.floor(x,z);}
     ByteBuffer data;
     int count,mat;
     float ox,oy,oz,c=1,s,scale=1;

@@ -13,7 +13,7 @@ final class Progress {
         m.put("marked",b.marked);m.put("anchorX",b.anchorX);m.put("anchorZ",b.anchorZ);
         for(int i=0;i<b.practice.length;i++)m.put("school"+i,b.practice[i]);
         for(int i=0;i<b.slots.length;i++)m.put("slot"+i,b.slots[i]);
-        m.put("schema",3);m.put("active",g.started);m.put("x",g.x);m.put("z",g.z);m.put("yaw",g.yaw);
+        m.put("schema",4);m.put("active",g.started);m.put("x",g.x);m.put("z",g.z);m.put("yaw",g.yaw);
         m.put("pitch",g.pitch);m.put("zoom",g.zoom);m.put("health",g.health);m.put("mana",g.mana);m.put("spentMana",g.spent);
         m.put("targets",g.aim.broken);m.put("targetTimer",g.aim.reset);
         m.put("experience",g.xp);m.put("herbs",g.herbs);m.put("crystals",g.gems);m.put("gold",g.gold);
@@ -22,7 +22,9 @@ final class Progress {
         m.put("sound",g.sound);m.put("detail",g.detail);m.put("fast",g.fast);
         m.put("waypoint",g.waypoint);m.put("wx",g.wx);m.put("wz",g.wz);
         for(int i=0;i<g.crates.length;i++){m.put("cx"+i,g.crates[i][0]);m.put("cz"+i,g.crates[i][1]);}
-        for(int i=0;i<g.foxes.length;i++){m.put("hp"+i,g.foxes[i].hp);m.put("wait"+i,g.foxes[i].wait);}
+        Game.Fox[] saved=g.j.area==0?g.foxes:g.j.valley;
+        for(int i=0;i<saved.length;i++){m.put("hp"+i,saved[i].hp);m.put("wait"+i,saved[i].wait);}
+        Ledger.write(g,m);
         return m;
     }
     static float num(Map<String,?> m,String k,float initial,float min,float max){
@@ -65,6 +67,6 @@ final class Progress {
         b.marked=flag(m,"marked",false)&&!g.world.blocked(b.anchorX,b.anchorZ,.32f);
         for(int i=0;i<b.practice.length;i++)b.practice[i]=amount(m,"school"+i,0);
         for(int i=0;i<b.slots.length;i++)b.slots[i]=(int)num(m,"slot"+i,b.slots[i],0,Grimoire.ALL.length-1);
-        g.updateFocus();return g;
+        Ledger.read(g,m);g.updateFocus();return g;
     }
 }

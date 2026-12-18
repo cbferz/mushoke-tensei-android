@@ -23,11 +23,12 @@ abstract class Hud {
         {-6,-14,-6,14,-6,-14,6,-14,6,14},
         {-15,8,2,-9,-9,-9,-5,-15,13,-15,10,-1,6,-5,-9,12,-15,8}
     };
-    final int[] ids=new int[28];
-    final float[] zones=new float[112];
+    final int[] ids=new int[64];
+    final float[] zones=new float[256];
     int count;
     float logicalHeight=720;
     float w,mid,mapX,mapY,mapK;
+    void art(int i,float x,float y,float width,float height){}
     abstract void rect(float x,float y,float width,float height,float radius,int color);
     abstract void line(float x,float y,float a,float b,float stroke,int color);
     abstract void circle(float x,float y,float radius,float stroke,int color);
@@ -71,6 +72,13 @@ abstract class Hud {
     void draw(Game g,float width){
         w=width;mid=w/2;count=0;
         switch(g.screen){
+            case ATLAS:Atlas.draw(this,g);break;
+            case SUCCESSION:case LOAD:
+                boolean heir=g.screen==SUCCESSION;
+                panel(heir?"Передать наследство":"Загрузить сохранение",840,392);
+                center(heir?"Город и вещи останутся. Опыт, практика и слава уменьшатся вдвое.":"Выбранный файл заменит текущий прогресс после проверки.",mid,326,21,PAPER);
+                btn(Atlas.CAST,heir?"Передать":"Выбрать файл",mid-177,431,306,true);
+                btn(BACK,"Отмена",mid+177,431,306,false);break;
             case TITLE:title(g);break;
             case BOOK:Book.draw(this,g);break;
             case PLAY:controls(g);break;
@@ -78,9 +86,9 @@ abstract class Hud {
             case MAP:map(g);break;
             case DIALOG:dialog(g);break;
             case PAUSE:
-                panel("Пауза",576,542);btn(START,"Вернуться в долину",mid,262,404,true);
+                panel("Пауза",576,542);btn(START,"Продолжить игру",mid,262,404,true);
                 btn(SETTINGS_BTN,"Настройки",mid,344,404,false);btn(HELP_BTN,"Управление",mid,426,404,false);
-                btn(HOME,"Сохранить и выйти",mid,508,404,false);break;
+                btn(HOME,g.j.sandbox?"Выйти из песочницы":"Сохранить и выйти",mid,508,404,false);break;
             case RESET:
                 panel("Новая игра",670,384);
                 center("Заменить текущее сохранение?",mid,329,25,PAPER);
@@ -118,12 +126,12 @@ abstract class Hud {
         for(int s:Actors.SIDES){line(x+s*37,119,x+s*128,119,1,HALO);diamond(x+s*133,119,4,GOLD);}
         line(x,67,x,99,2,GOLD);line(x,138,x,167,2,GOLD);
         label("Долина Эфира",x,222,65,PAPER,1,true);
-        center("С  В  О  Б  О  Д  Н  Ы  Й      К  А  С  Т",x,282,18,GOLD);
+        center("Х  Р  О  Н  И  К  И      М  И  Р  О  В",x,282,18,GOLD);
         btn(START,g.started?"Продолжить":"Войти в долину",x,383,374,true);
         if(g.started)btn(NEW,"Новая игра",x,460,374,false);
         btn(SETTINGS_BTN,"Настройки",x,g.started?537:460,374,false);
         btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
-        text("AETHER VALLEY     /     1.2",42,685,16,DIM);
+        text("AETHER VALLEY     /     1.3",42,685,16,DIM);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);
@@ -145,9 +153,9 @@ abstract class Hud {
         bar(129,52,146,g.health/100,0xffff8169);bar(129,82,119,g.mana/g.capacity(),SEA);
         center(""+(int)g.health,308,57,19,PAPER);center((int)g.mana+"/"+g.capacity(),297,87,17,SEA);
         orb(OPEN_MAP,6,w-244,67,34,GOLD,true);orb(OPEN_BAG,7,w-155,67,34,GOLD,true);orb(PAUSE_GAME,8,w-66,67,34,PAPER,true);
-        String place=PLACE_NAMES[g.world.place(g.x,g.z)];
+        String place=g.j.area==0?PLACE_NAMES[g.world.place(g.x,g.z)]:Journey.NAMES[g.j.area];
         rect(mid-151,24,302,76,23,GLASS);
-        label(place,mid,48,25,PAPER,1,true);
+        label("Атлас  ›  "+place,mid,48,21,PAPER,1,true);zone(Atlas.OPEN,mid,62,151,38);
         int minute=(int)(g.day*60)%60;
         center((int)g.day+":"+(minute<10?"0":"")+minute+"   ·   "+WEATHER[g.weather],mid,78,18,GOLD);
         if(g.waypoint){
@@ -156,11 +164,16 @@ abstract class Hud {
             line(mid-40,129,mid-40+12*sin(a),129-12*cos(a),3,SEA);
             diamond(mid-40+12*sin(a),129-12*cos(a),4,SEA);center((int)len(g.wx-g.x,g.wz-g.z)+" м",mid+17,129,20,SEA);
         }
-        float nearest=12;Fox focus=null;
+        if(g.j.free()||g.j.sandbox){
+            String travel=g.j.area==Journey.DEEP?"Воздух "+(int)g.j.shield+" с":"Высота "+(int)g.j.altitude+" м";
+            rect(30,124,324,44,13,GLASS);
+            center(g.j.sandbox?"Песочница  ·  ∞ маны":travel+"   ·   Прыжок ↑   Рывок ↓",192,146,16,SEA);
+        }
+        float nearest=g.j.area==0?12:21;Fox focus=null;
         for(Fox f:g.foxes){float d=len(f.x-g.x,f.z-g.z);if(f.hp>0&&d<nearest){focus=f;nearest=d;}}
         if(focus!=null){
             rect(mid-124,163,248,58,18,GLASS);
-            center(focus.ritual>0?"Выйди из круга!":focus.wind>0?"Удар! Подними щит":Battle.FOES[focus.species],mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
+            center(focus.ritual>0?"Выйди из круга!":focus.wind>0?"Удар! Подними щит":g.j.foe(focus),mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
             bar(mid-96,199,192,focus.hp/focus.maxHp(),RED);
         }
         circle(154,552,94,0,0x4c0f2335);circle(154,552,94,2,0x99ffe7b0);circle(154,552,70,1,0x77ffe7b0);
@@ -172,10 +185,11 @@ abstract class Hud {
         orb(WARD,2,w-271,609,46,SEA,g.wardCd<=0&&g.mana>=25);
         if(g.wardCd>0){circle(w-241,579,19,0,DARK);center(""+(int)Math.ceil(g.wardCd),w-241,579,19,SEA);}
         orb(JUMP,3,w-77,411,43,PAPER,true);
-        if(g.focus!=null){
-            String action=g.focus.name();float tw=measure(action,21)+99;
+        String extra=g.j.nearby();
+        if(g.focus!=null||!extra.isEmpty()){
+            String action=g.focus==null?extra:g.focus.name();float tw=measure(action,21)+99;
             rect(w-40-tw,262,tw,66,33,DARK);icon(4,w-2-tw,294,1,GOLD);
-            center(action,w-16-tw/2,294,21,PAPER);zone(TAKE,w-40-tw/2,294,tw/2,35);
+            center(action,w-16-tw/2,294,21,PAPER);zone(g.focus==null?Atlas.USE:TAKE,w-40-tw/2,294,tw/2,35);
         }
     }
     void bag(Game g){

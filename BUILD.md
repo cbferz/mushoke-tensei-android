@@ -12,7 +12,7 @@ Run `bash scripts/check.sh` with a JDK for the Android-independent tests. The tw
 
 ## CI
 
-The Android APK workflow builds the rewrite branch, main and pull requests into main. It runs tests, checks packaged resources byte for byte, verifies the APK signature and uploads `mushoke-tensei-debug` for 14 days. The workflow also builds a parallel test install with `gradle --no-daemon -Pstandalone :app:assembleDebug` after uploading the first artifact. The second artifact, `aether-freecast-parallel`, has package `com.cbferz.mushokutensei.freecast` and independent progress. Both build commands use the same local output path. The optional emulator job runs only when selected in a manual workflow dispatch. Review menu and gameplay screenshots separately from compilation results.
+The Android APK workflow builds the rewrite branch, main and pull requests into main. It runs tests, checks packaged resources byte for byte, verifies the APK signature and uploads `mushoke-tensei-debug` for 14 days. The workflow also builds a parallel test install with `gradle --no-daemon -Pstandalone :app:assembleDebug` after uploading the first artifact. The second artifact, `aether-chronicles-parallel`, has package `com.cbferz.mushokutensei.chronicles` and independent progress. Both build commands use the same local output path. The optional emulator job runs only when selected in a manual workflow dispatch. Review menu and gameplay screenshots separately from compilation results.
 
 ## Signing
 

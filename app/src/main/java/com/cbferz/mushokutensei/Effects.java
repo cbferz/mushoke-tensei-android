@@ -9,7 +9,7 @@ import static com.cbferz.mushokutensei.Mesh.*;
 final class Effects {
     static void stroke(Mesh m,float x,float z,float u,float v,float width,int color){
         float d=Math.max(.001f,len(u-x,v-z)),a=(z-v)*width/d,b=(u-x)*width/d;
-        float h=ground(x,z)+.066f,k=ground(u,v)+.066f;
+        float h=m.floor(x,z)+.066f,k=m.floor(u,v)+.066f;
         m.quad(x-a,h,z-b,x+a,h,z+b,u+a,k,v+b,u-a,k,v-b,color);
     }
     static void glyph(Mesh m,float x,float z,float r,float a,int col,boolean detail){
@@ -21,7 +21,7 @@ final class Effects {
             stroke(m,x+cos(u)*r*.85f,z+sin(u)*r*.85f,x+cos(v)*r*.85f,z+sin(v)*r*.85f,.009f,col);
             if(i%6==0){
                 stroke(m,x+cos(u)*r*.85f,z+sin(u)*r*.85f,x+cos(u+TAU/3)*r*.85f,z+sin(u+TAU/3)*r*.85f,.012f,col);
-                m.oval(x+cos(u)*r,ground(x+cos(u)*r,z+sin(u)*r)+.133f,z+sin(u)*r,.054f,.11f,.054f,4,0xffe6a3);
+                m.oval(x+cos(u)*r,m.floor(x+cos(u)*r,z+sin(u)*r)+.133f,z+sin(u)*r,.054f,.11f,.054f,4,0xffe6a3);
             }
         }
     }
@@ -35,7 +35,7 @@ final class Effects {
         if(b.style==1){yaw=f+.71f;pitch=1.02f;}
         if(b.thrown>0){
             float q=1-b.thrown/.52f,d=10.4f*sin(q*PI);
-            x=g.x+sin(f)*d;z=g.z+cos(f)*d;y=ground(x,z)+.99f+.64f*sin(PI*q);
+            x=g.x+sin(f)*d;z=g.z+cos(f)*d;y=m.floor(x,z)+.99f+.64f*sin(PI*q);
             yaw=f+q*TAU*3;pitch=.12f;
         }
         m.frame(x,y,z,yaw,1);
@@ -67,13 +67,13 @@ final class Effects {
                 boolean rock=q.spell.school==EARTH;
                 m.mat=rock?Mesh.STONE:GLOW;
                 float r=q.round()?q.r*.19f:q.r*.078f;
-                m.pillar(x,ground(x,z)-.06f,z,r,rock?r*.82f:0,h*sat(q.life*2),5,c);
+                m.pillar(x,m.floor(x,z)-.06f,z,r,rock?r*.82f:0,h*sat(q.life*2),5,c);
             }
         }else{
             m.mat=GLOW;glyph(m,q.x,q.z,q.r,t*.19f,c,false);
             for(int i=0;i<19;i++){
                 float a=i*2.39f+t*(q.spell.school==WIND?2.45f:.3f),r=q.r*(.23f+.71f*(i%9)/8);
-                float x=q.x+sin(a)*r,z=q.z+cos(a)*r,y=ground(x,z);
+                float x=q.x+sin(a)*r,z=q.z+cos(a)*r,y=m.floor(x,z);
                 if(q.spell.id==70){
                     m.mat=PLAIN;m.oval(x,y+.019f,z,.99f,.052f,.87f,6,0x704433);
                 }else if(q.spell.school==WIND||q.spell.id==19){
@@ -138,9 +138,9 @@ final class Effects {
             float next=a+(cone?2.65f:TAU)/steps;
             float dx=sin(a),dz=cos(a),x=b.sealX+dx*reach,z=b.sealZ+dz*reach;
             float u=b.sealX+sin(next)*reach,v=b.sealZ+cos(next)*reach;
-            float y=ground(x,z)+offset,h=.39f+size*(.32f+.14f*sin(4*a+phase*TAU));
+            float y=m.floor(x,z)+offset,h=.39f+size*(.32f+.14f*sin(4*a+phase*TAU));
             m.mat=GLOW;
-            m.beam(x,y+h,z,u,ground(u,v)+h+offset,v,.056f*size,.047f*size,4,s.color);
+            m.beam(x,y+h,z,u,m.floor(u,v)+h+offset,v,.056f*size,.047f*size,4,s.color);
             if((i&1)!=0)continue;
             float tall=size*(.81f+.45f*sin(i*8.01f));
             if(s.school==EARTH||s.school==FROST){
@@ -202,7 +202,7 @@ final class Effects {
         }
     }
     static void draw(Mesh m,Game g){
-        targets(m,g);
+        if(g.j.area==0)targets(m,g);
         float t=g.time;Battle b=g.battle;
         if(b.summon>0)familiar(m,b,t);
         if(b.sealTime>0)wave(m,b,ALL[b.lastId]);
@@ -223,8 +223,9 @@ final class Effects {
             }
         }
         for(Game.Fox f:g.foxes)if(f.hp>0&&len(f.x-g.x,f.z-g.z)<22){
-            float y=ground(f.x,f.z);
+            float y=m.floor(f.x,f.z)+f.lift;
             if(f.ritual>0){
+                if(g.j.free())m.ring(f.aimX,f.aimY+.06f,f.aimZ,1.86f,.07f,32,0xff4639);
                 glyph(m,f.aimX,f.aimZ,1.86f,t*1.85f,0xff4332,true);
                 glyph(m,f.aimX,f.aimZ,1.86f*(1-f.ritual/1.36f),t*1.85f,0xffd166,false);
                 m.oval(f.x,y+1.89f,f.z,.21f,.21f,.21f,8,f.species==2?0x77deff:0xff9254);
@@ -246,7 +247,7 @@ final class Effects {
         }
         if(b.storm>0){
             for(int i=0;i<60;i++){
-                float x=b.stormX+sin(i*3.3)*8,z=b.stormZ+cos(i*4.83)*8,y=ground(x,z)+6-(t*12+i*.48f)%6;
+                float x=b.stormX+sin(i*3.3)*8,z=b.stormZ+cos(i*4.83)*8,y=m.floor(x,z)+6-(t*12+i*.48f)%6;
                 m.tri(x,y,z,x+.025f,y,z+.025f,x+.08f,y+.51f,z,0x9dbbdb);
             }
         }

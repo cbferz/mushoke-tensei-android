@@ -160,9 +160,9 @@ final class Book {
         h.center(s.name,x,601,h.measure(s.name,21)>302?19:21,c);
         for(int i=0;i<4;i++){
             float u=x+(i-1.5f)*78;
-            int color=0xff000000|ALL[b.slots[i]].color;
+            int color=0xff000000|(g.j.forge.slot==i?g.j.forge.spell:ALL[b.slots[i]]).color;
             if(i==b.active){h.rect(u-33,621,66,69,11,SELECT);h.rect(u-19,687,38,3,2,color);}
-            rune(h,b.slots[i]/7,u,648,1.12f,color);
+            rune(h,g.j.forge.slot==i?g.j.forge.v[0]:b.slots[i]/7,u,648,1.12f,color);
             h.center(ROMAN[i],u,676,15,PAPER);h.zone(QUICK+i,u,654,37,42);
         }
         float a=w-122,y=565;
@@ -206,7 +206,7 @@ final class Book {
         if(effect!=null){
             h.rect(30,128,280,42,17,GLASS);h.center(effect,170,149,20,b.poison>0||b.chill>0||b.scorch>0?RED:SEA);
         }
-        if(b.ally>=6){
+        if(b.ally>=6&&g.j.area==0){
             h.rect(30,179,280,41,17,GLASS);h.center("Спутник  ·  "+Guild.NAMES[b.ally-6],170,199,20,GOLD);
         }
     }

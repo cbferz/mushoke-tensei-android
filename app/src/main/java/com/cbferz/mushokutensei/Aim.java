@@ -17,6 +17,7 @@ final class Aim {
     float reset;
     float height(int index){return TARGETS[index][1]+.17f*sin(g.time*1.6f+index*2);}
     int targetAt(float a,float b,float c){
+        if(g.j.area!=0)return -1;
         if(b<2.1f||b>5.6f||Math.abs(a)>7||c>5.2f||c< -1.8f)return -1;
         for(int i=0;i<TARGETS.length;i++){
             float[] p=TARGETS[i];
@@ -93,13 +94,13 @@ final class Aim {
         for(int i=1;i<=Math.ceil(max*5);i++){
             distance=Math.min(max,i*.2f);
             x=g.x+dx*distance;y=g.y+HEIGHT+dy*distance;z=g.z+dz*distance;
-            if(y<=Valley.ground(x,z)||g.obscured(x,y,z))break;
+            if(y<=g.floor(x,z)||g.obscured(x,y,z))break;
             if(canBreak&&(target=targetAt(x,y,z))>=0)return;
             for(Game.Fox f:g.foxes)if(contact(f,x,y,z)){hit=f;return;}
         }
     }
-    static boolean contact(Game.Fox f,float x,float y,float z){
-        return f.hp>0&&len(f.x-x,f.z-z)<.64f&&Math.abs(Valley.ground(f.x,f.z)+.68f-y)<.79f;
+    boolean contact(Game.Fox f,float x,float y,float z){
+        return f.hp>0&&len(f.x-x,f.z-z)<(g.j.boss(f)?1.5f:.64f)&&Math.abs(g.centre(f)-y)<(g.j.boss(f)?1.34f:.79f);
     }
     void project(float[] vp){
         float w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];

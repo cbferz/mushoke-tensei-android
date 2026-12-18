@@ -125,18 +125,21 @@ final class Render {
                 if(clear>best){best=clear;yaw=candidate;}
             }
         }
+        if(!title&&game.j.first&&game.screen!=Game.Screen.DIALOG){
+            tx=game.x;ty=game.y+(game.j.crouch?1.13f:1.55f);tz=game.z;range=.04f;
+        }
         dirX=sin(yaw);dirZ=-cos(yaw);
         float dx=-dirX*cos(tilt),dz=-dirZ*cos(tilt),dy=sin(tilt);
         for(float t=.54f;t<range;t+=.16f){
             float a=tx+dx*t,b=ty+dy*t,c=tz+dz*t;
-            if(game.obscured(a,b,c)||b<Valley.ground(a,c)+.27f){range=Math.max(.56f,t-.16f);break;}
+            if(!title&&(game.obscured(a,b,c)||b<game.floor(a,c)+.27f)){range=Math.max(.56f,t-.16f);break;}
         }
         eyeX=tx+dx*range;eyeY=ty+dy*range;eyeZ=tz+dz*range;
         aspect=width/(float)height;
         float fov=title?.94f:1.03f;
         float[] proj=perspective(fov,aspect,.065f,195);
         // Toe the shoulder camera in slightly. The reticle is still the projected ray hit.
-        if(!title)yaw-=.126f*ease(aim.focus)*cos(tilt);
+        if(!title&&!game.j.first)yaw-=.126f*ease(aim.focus)*cos(tilt);
         vp=mul(proj,view(eyeX,eyeY,eyeZ,yaw,tilt));
         if(aim.held&&aim.aimed()){aim.trace();aim.project(vp);}
         float[] rot=mul(ry(-yaw),rx(-tilt));
@@ -153,10 +156,17 @@ final class Render {
         g=.15f+day*.746f-dusk*.19f-cloud*.16f*day;
         b=.29f+day*.67f-dusk*.36f-cloud*.15f*day;
         mist=(!title&&game.weather==1)?.0015f:.000095f+cloud*.00013f;
+        if(!title)switch(game.j.area){
+            case Journey.DEEP:r=.035f;g=.34f;b=.47f;mist=.00175f;day=.8f;break;
+            case Journey.SONG:r=.21f;g=.22f;b=.45f;day=.41f;mist=.00024f;break;
+            case Journey.RUINS:r=.12f;g=.1f;b=.23f;day=.49f;mist=.0016f;break;
+            case Journey.HALL:day=.96f;break;
+        }
     }
     void prepare(Program p,Game game,boolean z){
         glUseProgram(p.id);p.value("time",game.skyTime);p.matrix("vp",z?shadow:vp);
         if(z)return;
+        p.value("realm",title?0:game.j.area);p.value("season",title?0:game.j.season);
         p.matrix("lightVP",shadow);
         Game.Bolt active=null;
         for(Game.Bolt bolt:game.bolts)if(bolt.life>0){active=bolt;break;}
@@ -180,7 +190,7 @@ final class Render {
     }
     void scene(Game game,boolean z){
         prepare(z?depth:world,game,z);
-        for(int i=0;i<tiles.size();i++){
+        if(title||game.j.area==0)for(int i=0;i<tiles.size();i++){
             Tile t=tiles.get(i);
             float x=t.x-eyeX,d=t.z-eyeZ,dist=len(x,d);
             if(t.layer==SKYLINE){if(z)continue;}
@@ -194,6 +204,7 @@ final class Render {
             draw(t.buffer,t.count);
         }
         draw(stream,dynamic.count);
+        if(!title&&!z&&game.j.first&&game.screen!=Game.Screen.DIALOG)return;
         Program p=z?heroDepth:avatar;prepare(p,game,z);
         p.matrix("model",hero.model);glUniformMatrix4fv(p.loc("bones[0]"),15,false,hero.palette,0);
         glBindBuffer(GL_ARRAY_BUFFER,names[3]);

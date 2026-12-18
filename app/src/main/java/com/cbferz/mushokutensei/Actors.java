@@ -154,54 +154,64 @@ final class Actors {
     }
     static void build(Mesh m,Game g,boolean title){
         float t=g.skyTime,x=title?0:g.x,z=title?13:g.z;
-        mill(m,true,t);
-        for(int i=0;i<g.world.sites.size();i++){
-            Site p=g.world.sites.get(i);float d=len(p.x-x,p.z-z);
-            if(g.gone(p)||d>31)continue;
-            if(p.type==PERSON){villager(m,p,t,d<10);continue;}
-            m.frame(p.x,ground(p.x,p.z),p.z,t*.85f,1);
-            if(p.type==CRYSTAL||p.type==Valley.STONE){
-                float k=p.type==CRYSTAL?.17f:.41f,h=k*3.5f+.18f+sin(t*2+p.x)*.115f;
-                m.pillar(0,h-k*1.81f,0,0,k,k*1.81f,6,0x1eaca6);m.mat=GLOW;
-                m.pillar(0,h,0,k,0,k*1.65f,6,TEAL);m.ring(0,h,0,k*1.38f,.016f,18,0xfde397);
-                for(int s:SIDES)m.oval(s*k*1.67f,h+.19f*sin(t*3+s),0,.031f,.076f,.031f,4,0xffe78b);
-            }else if(p.type==HERB){
-                for(int j=0;j<6;j++){
-                    m.mat=PLAIN;float a=j*TAU/6;
-                    m.beam(0,0,0,.232f*cos(a),.324f,.232f*sin(a),.099f,.008f,5,0x23705b);
-                    m.mat=GLOW;m.oval(.118f*cos(a),.411f+.09f*sin(j*4),.118f*sin(a),.063f,.123f,.062f,6,0xdd8af7);
+        m.game=title?null:g;
+        if(!title&&g.j.area!=0)Isles.draw(m,g);
+        else{
+            mill(m,true,t);
+            for(int i=0;i<g.world.sites.size();i++){
+                Site p=g.world.sites.get(i);float d=len(p.x-x,p.z-z);
+                if(g.gone(p)||d>31)continue;
+                if(p.type==PERSON){villager(m,p,t,d<10);continue;}
+                m.frame(p.x,ground(p.x,p.z),p.z,t*.85f,1);
+                if(p.type==CRYSTAL||p.type==Valley.STONE){
+                    float k=p.type==CRYSTAL?.17f:.41f,h=k*3.5f+.18f+sin(t*2+p.x)*.115f;
+                    m.pillar(0,h-k*1.81f,0,0,k,k*1.81f,6,0x1eaca6);m.mat=GLOW;
+                    m.pillar(0,h,0,k,0,k*1.65f,6,TEAL);m.ring(0,h,0,k*1.38f,.016f,18,0xfde397);
+                    for(int s:SIDES)m.oval(s*k*1.67f,h+.19f*sin(t*3+s),0,.031f,.076f,.031f,4,0xffe78b);
+                }else if(p.type==HERB){
+                    for(int j=0;j<6;j++){
+                        m.mat=PLAIN;float a=j*TAU/6;
+                        m.beam(0,0,0,.232f*cos(a),.324f,.232f*sin(a),.099f,.008f,5,0x23705b);
+                        m.mat=GLOW;m.oval(.118f*cos(a),.411f+.09f*sin(j*4),.118f*sin(a),.063f,.123f,.062f,6,0xdd8af7);
+                    }
+                }else if(p.type==CACHE){
+                    m.frame(p.x,ground(p.x,p.z),p.z,.48f,1);
+                    m.mat=WOOD;m.box(0,.289f,0,1,.569f,.61f,OAK);m.box(0,.56f,0,1.04f,.106f,.67f,BRASS);
+                    for(int s:SIDES)m.box(.387f*s,.33f,0,.085f,.66f,.69f,BRASS);
+                    m.mat=GLOW;m.box(0,.48f,.346f,.123f,.159f,.05f,0xffd66d);
+                }else{
+                    m.mat=GLOW;
+                    for(int j=0;j<5;j++)m.beam(.2f*cos(j*2.4),.06f,.2f*sin(j*2.4),.12f*sin(t*5+j),.71f+.204f*sin(t*7+j),0,.177f,0,6,j%2==0?0xff6524:0xffbf43);
                 }
-            }else if(p.type==CACHE){
-                m.frame(p.x,ground(p.x,p.z),p.z,.48f,1);
-                m.mat=WOOD;m.box(0,.289f,0,1,.569f,.61f,OAK);m.box(0,.56f,0,1.04f,.106f,.67f,BRASS);
-                for(int s:SIDES)m.box(.387f*s,.33f,0,.085f,.66f,.69f,BRASS);
-                m.mat=GLOW;m.box(0,.48f,.346f,.123f,.159f,.05f,0xffd66d);
-            }else{
-                m.mat=GLOW;
-                for(int j=0;j<5;j++)m.beam(.2f*cos(j*2.4),.06f,.2f*sin(j*2.4),.12f*sin(t*5+j),.71f+.204f*sin(t*7+j),0,.177f,0,6,j%2==0?0xff6524:0xffbf43);
+                m.reset();
             }
-            m.reset();
-        }
-        for(float[] p:g.crates){
-            m.frame(p[0],ground(p[0],p[1]),p[1],0,1);m.mat=WOOD;
-            m.box(0,.441f,0,.882f,.882f,.882f,0xa06a3c);
-            for(int s:SIDES){
-                m.box(0,.435f+s*.381f,0,.934f,.11f,.933f,OAK);
-                m.beam(-.39f,.09f,s*.45f,.39f,.79f,s*.45f,.058f,.058f,5,0xd18d4e);
-            }m.reset();
-        }
-        for(Game.Fox f:g.foxes)if(f.hp>0&&len(f.x-x,f.z-z)<25)fox(m,f,t);
-        for(int i=0;i<9;i++){
-            float a=t*.22f+i*47,u=sin(a)*21,v=-22+cos(a)*14,h=10+i*.63f+sin(a*2);
-            for(int s:SIDES)m.tri(u,h,v,u+.16f,h,v+.22f,u+s*.66f,h+.244f*sin(t*5+i),v+.27f,INK);
+            for(float[] p:g.crates){
+                m.frame(p[0],ground(p[0],p[1]),p[1],0,1);m.mat=WOOD;
+                m.box(0,.441f,0,.882f,.882f,.882f,0xa06a3c);
+                for(int s:SIDES){
+                    m.box(0,.435f+s*.381f,0,.934f,.11f,.933f,OAK);
+                    m.beam(-.39f,.09f,s*.45f,.39f,.79f,s*.45f,.058f,.058f,5,0xd18d4e);
+                }m.reset();
+            }
+            for(Game.Fox f:title&&g.j.area!=0?g.j.valley:g.foxes)if(f.hp>0&&len(f.x-x,f.z-z)<25)fox(m,f,t);
+            for(int i=0;i<9;i++){
+                float a=t*.22f+i*47,u=sin(a)*21,v=-22+cos(a)*14,h=10+i*.63f+sin(a*2);
+                for(int s:SIDES)m.tri(u,h,v,u+.16f,h,v+.22f,u+s*.66f,h+.244f*sin(t*5+i),v+.27f,INK);
+            }
         }
         if(title)return;
+        Isles.travel(m,g);
         m.mat=GLOW;
         for(Game.Bolt p:g.bolts)if(p.life>0){
-            int color=p.spell.color;
-            float size=(p.spell.form==Grimoire.Form.BURST?.268f:.164f)*(1+p.charge);
+            int color=p.coat>=0?Grimoire.COLOR[p.coat]:p.spell.color;
+            float size=(p.size>0?p.size:p.spell.form==Grimoire.Form.BURST?.268f:.164f)*(1+p.charge);
             if(p.spell.school==Grimoire.EARTH)m.mat=Mesh.STONE;
-            m.oval(p.x,p.y,p.z,size,size,size,8,color);
+            m.oval(p.x,p.y,p.z,size,size,size,8,p.spell.color);
+            if(p.coat>=0||p.spin>0){
+                float a=t*(3+p.spin*5);
+                m.ring(p.x,p.y,p.z,size*1.29f,.038f,12,color);
+                m.oval(p.x+cos(a)*size*1.4f,p.y,p.z+sin(a)*size*1.4f,.078f,.078f,.078f,5,color);
+            }
             m.mat=GLOW;
             m.beam(p.x,p.y,p.z,p.x-p.vx*.085f,p.y-p.vy*.085f,p.z-p.vz*.085f,size*.82f,.015f,6,color);
         }
@@ -216,7 +226,7 @@ final class Actors {
             }
         }
         Effects.draw(m,g);
-        if(g.weather==2){
+        if(g.weather==2&&g.j.area!=Journey.DEEP&&g.j.area!=Journey.HALL&&g.j.area!=Journey.RUINS){
             for(int i=0;i<265;i++){
                 float u=x+8*sin(i*34.7),v=z+8*cos(i*24.8),h=g.y+7-(i*11.37f+t*9)%7;
                 m.tri(u,h,v,u+.016f,h,v+.016f,u+.077f,h+.38f,v,0x86a2bb);

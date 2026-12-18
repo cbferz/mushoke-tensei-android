@@ -14,4 +14,8 @@ public class GameTest {
     @Test public void airTargets(){Checks.archery();}
     @Test public void walkingAndRunning() throws java.io.IOException {Checks.gait();}
     @Test public void meshBudgets(){Checks.geometry();}
+    @Test public void atlas(){Checks.atlas();}
+    @Test public void adventure(){Checks.adventure();}
+    @Test public void maze(){Checks.maze();}
+    @Test public void runes(){Checks.runes();}
 }

@@ -45,7 +45,7 @@ final class Battle {
         for(int i=0;i<zones.length;i++)zones[i]=new Zone();
         for(int i=0;i<rays.length;i++)rays[i]=new Ray();
     }
-    Spell current(){return ALL[slots[active]];}
+    Spell current(){return g.j.forge.slot==active?g.j.forge.spell:ALL[slots[active]];}
     int rank(int school){
         int r=0;
         while(r<6&&practice[school]>=THRESHOLD[r+1])r++;
@@ -60,6 +60,7 @@ final class Battle {
         g.show(Screen.PLAY);g.note(current().name);
     }
     void assign(int slot,int id){
+        if(g.j.forge.slot==slot)g.j.forge.slot=-1;
         int prev=slots[slot];
         for(int i=0;i<slots.length;i++)if(slots[i]==id)slots[i]=prev;
         slots[slot]=id;
@@ -90,7 +91,7 @@ final class Battle {
         int n=(int)(len(x-u,z-v)*2.5f);
         for(int i=1;i<n;i++){
             float a=x+(u-x)*i/n,b=z+(v-z)*i/n;
-            if(g.obscured(a,ground(a,b)+1.28f,b))return false;
+            if(g.obscured(a,g.floor(a,b)+1.28f,b))return false;
         }
         return true;
     }
@@ -98,7 +99,7 @@ final class Battle {
         Ray r=rays[rayHead++%rays.length];r.x=x;r.y=y;r.z=z;r.u=u;r.v=v;r.w=w;r.color=color;r.life=.34f;
     }
     void teleport(float x,float z){
-        g.burst(g.x,g.y+.3f,g.z,0xcb98ff);g.x=x;g.z=z;g.y=ground(x,z);g.dy=0;
+        g.burst(g.x,g.y+.3f,g.z,0xcb98ff);g.x=x;g.z=z;g.y=g.floor(x,z);g.dy=0;
         roll=0;g.ward=Math.max(g.ward,1);g.burst(x,g.y+.3f,z,0xcb98ff);g.updateFocus();
     }
     void combine(Spell s,float x,float z,float a){
@@ -108,7 +109,7 @@ final class Battle {
             Spell comboSpell=ALL[id];
             if(id==70||id==73||id==19)zone(comboSpell,x,z,3.8f,5,comboSpell.strength*.64f,a);
             else area(comboSpell,x,z,3.7f,comboSpell.strength*.7f,false);
-            ray(g.x,g.y+1,g.z,x,ground(x,z)+.1f,z,comboSpell.color);
+            ray(g.x,g.y+1,g.z,x,g.floor(x,z)+.1f,z,comboSpell.color);
             g.note("Слияние   ·   "+comboSpell.name);
             melds++;previousSchool=-1;combineLeft=0;
         }else{previousSchool=s.school;combineLeft=3.25f;}
@@ -133,15 +134,15 @@ final class Battle {
             for(Bolt b:g.bolts)if(b.life<=0)free++;
             if(free<count)return;
             for(int i=0;i<count;i++){
-                float angle=a+(i-count/2)*.155f;
-                shoot(s,i==count/2?target:null,angle,p,pitch,charge);
+                float angle=a+(i-(count-1)*.5f)*.155f;
+                shoot(s,count==2||i==count/2?target:null,angle,p,pitch,charge,count==2?(i==0?-.44f:.44f):0);
             }
         }
         g.spend(price);castElevation=pitch;g.cast=.51f;lastId=s.id;g.sfx=1;
         g.castCd=.58f+Math.max(0,cost(s)-16)*.013f;g.facing=a;
         sealTime=.68f;sealR=1.5f;sealX=g.x;sealZ=g.z;sealAngle=a;
         practice(s.school,1);
-        for(float[] box:g.crates)if(len(box[0]-g.x,box[1]-g.z)<3&&s.school<=WIND){
+        if(g.j.area==0)for(float[] box:g.crates)if(len(box[0]-g.x,box[1]-g.z)<3&&s.school<=WIND){
             box[2]=6*(box[0]-g.x);box[3]=6*(box[1]-g.z);
         }
         switch(s.form){
@@ -177,10 +178,10 @@ final class Battle {
                         if(range<d&&clear(px,pz,f.x,f.z)){best=f;d=range;}
                     }
                     if(best==null){
-                        if(i==0)ray(px,py,pz,tx,freeAim?aim.y:ground(tx,tz),tz,s.color);
+                        if(i==0)ray(px,py,pz,tx,freeAim?aim.y:g.floor(tx,tz),tz,s.color);
                         break;
                     }
-                    float h=ground(best.x,best.z)+.68f;
+                    float h=g.centre(best);
                     ray(px,py,pz,best.x,h,best.z,s.color);
                     ray(best.x,h+8,best.z,best.x,h,best.z,s.color);
                     best.linked=true;impact(best,s,p);
@@ -208,15 +209,15 @@ final class Battle {
             case BLINK:
                 for(int i=0;i<(int)(30+charge*15);i++){
                     float u=g.x+sin(a)*.2f,v=g.z+cos(a)*.2f;
-                    if(g.world.blocked(u,v,.32f))break;
+                    if(g.blocked(u,v,.32f))break;
                     g.x=u;g.z=v;
                 }
-                g.y=ground(g.x,g.z);g.dy=8+charge*3;break;
-            case MARK:anchorX=g.x;anchorZ=g.z;marked=true;g.ward=Math.max(g.ward,charge*4);g.note("Круг возвращения начертан");break;
-            case RECALL:teleport(marked?anchorX:0,marked?anchorZ:13);g.ward=Math.max(g.ward,1+charge*4);break;
+                g.y=g.floor(g.x,g.z);g.dy=8+charge*3;break;
+            case MARK:if(g.j.area!=0){g.ward=6;g.note("Полевой барьер");break;}anchorX=g.x;anchorZ=g.z;marked=true;g.ward=Math.max(g.ward,charge*4);g.note("Круг возвращения начертан");break;
+            case RECALL:if(g.j.area!=0){g.j.go(0);return;}teleport(marked?anchorX:0,marked?anchorZ:13);g.ward=Math.max(g.ward,1+charge*4);break;
             case DISRUPT:
                 for(Fox f:g.foxes)if(f.hp>0&&len(f.x-g.x,f.z-g.z)<s.radius){
-                    interrupt(f,duration);ray(g.x,g.y+1,g.z,f.x,ground(f.x,f.z)+.6f,f.z,s.color);
+                    interrupt(f,duration);ray(g.x,g.y+1,g.z,f.x,g.floor(f.x,f.z)+.6f,f.z,s.color);
                 }
                 if(s.id==77){poison=chill=scorch=0;}
                 break;
@@ -233,10 +234,12 @@ final class Battle {
         if(s.id!=42&&s.id!=43)chill=scorch=0;
         immune=Math.max(immune,duration);
     }
-    void shoot(Spell s,Fox target,float a,float power,float pitch,float charge){
+    void shoot(Spell s,Fox target,float a,float power,float pitch,float charge,float offset){
         for(Bolt b:g.bolts)if(b.life<=0){
-            b.x=g.x;b.y=g.y+Aim.HEIGHT;b.charge=charge;b.z=g.z;b.target=target;b.spell=s;b.power=power;
+            b.x=g.x+cos(a)*offset;b.y=g.y+Aim.HEIGHT;b.charge=charge;b.z=g.z-sin(a)*offset;b.target=target;b.spell=s;b.power=power;
             b.speed=s.id==8?32:s.school==EARTH?25:18;
+            b.size=0;b.coat=-1;b.spin=0;b.guided=false;
+            if(s==g.j.forge.spell)g.j.forge.apply(b);
             b.vx=sin(a)*cos(pitch)*b.speed;b.vy=sin(pitch)*b.speed;
             b.vz=cos(a)*cos(pitch)*b.speed;b.life=Aim.RANGE/b.speed;return;
         }
@@ -253,20 +256,20 @@ final class Battle {
     void damage(Fox f,float amount,int color){
         if(f.hp<=0)return;
         f.hp-=amount;f.hurt=.21f;
-        if(amount>4)g.burst(f.x,ground(f.x,f.z)+.65f,f.z,color);
+        if(amount>4)g.burst(f.x,g.floor(f.x,f.z)+.65f,f.z,color);
         if(f.hp<=0){
             f.wait=90;f.wind=0;f.resetStatus();g.gold+=9;g.gems++;
-            g.note(FOES[f.species]+"  ·  +9 монет   +1 кристалл");g.reward(f.species==3?62:38);
+            g.note(FOES[f.species]+"  ·  +9 монет   +1 кристалл");g.reward(f.species==3?62:38);g.j.kill(f);
         }
     }
     void area(Spell s,float x,float z,float radius,float power,boolean cone){
         for(Fox f:g.foxes)if(f.hp>0){
             float dx=f.x-x,dz=f.z-z,d=len(dx,dz);
             if(d>radius||cone&&dx*sin(g.facing)+dz*cos(g.facing)<.2f*d)continue;
-            if(cone&&Math.abs((ground(f.x,f.z)+.68f-g.y-Aim.HEIGHT)*cos(castElevation)-d*sin(castElevation))>.9f+.25f*d)continue;
+            if(cone&&Math.abs((g.centre(f)-g.y-Aim.HEIGHT)*cos(castElevation)-d*sin(castElevation))>.9f+.25f*d)continue;
             if(clear(x,z,f.x,f.z))impact(f,s,power);
         }
-        g.burst(x,ground(x,z)+.3f,z,s.color);
+        g.burst(x,g.floor(x,z)+.3f,z,s.color);
     }
     void impact(Fox f,Spell s,float p){
         if(f.hp<=0)return;
@@ -291,11 +294,24 @@ final class Battle {
         if(s.id==81){push(f,g.x,g.z,-17);f.slow=2;}
         damage(f,g.damage()*p,s.color);
     }
+    // Opposed crafted elements disperse at contact, including during a slow shot.
+    boolean clash(Bolt b){
+        for(Bolt other:g.bolts)if(other!=b&&other.life>0&&other.spell.school!=b.spell.school){
+            float d=len(len(b.x-other.x,b.z-other.z),b.y-other.y);
+            if(d>b.size+Math.max(.16f,other.size))continue;
+            other.life=0;g.burst(b.x,b.y,b.z,other.spell.color);
+            area(b.spell,b.x,b.z,2.5f,.5f*(b.power+other.power),false);
+            return true;
+        }
+        return false;
+    }
     void projectiles(float dt){
         for(Bolt b:g.bolts)if(b.life>0){
-            b.life-=dt;Fox f=b.target;
+            b.life-=dt;
+            if(b.guided&&(b.target==null||b.target.hp<=0))b.target=nearest(b.x,b.z,10,false);
+            Fox f=b.target;
             if(f!=null&&f.hp>0){
-                float dx=f.x-b.x,dz=f.z-b.z,h=ground(f.x,f.z)+.68f-b.y;
+                float dx=f.x-b.x,dz=f.z-b.z,h=g.centre(f)-b.y;
                 float d=Math.max(.01f,len(len(dx,dz),h));
                 b.vx=b.speed*dx/d;b.vy=b.speed*h/d;b.vz=b.speed*dz/d;
             }
@@ -305,18 +321,26 @@ final class Battle {
             boolean blocked=false;
             for(int i=0;i<steps;i++){
                 b.x+=b.vx*travel/steps;b.z+=b.vz*travel/steps;b.y+=b.vy*travel/steps;
-                blocked=b.y<=ground(b.x,b.z)||g.obscured(b.x,b.y,b.z);
+                blocked=b.y<=g.floor(b.x,b.z)||g.obscured(b.x,b.y,b.z);
                 if(blocked)break;
                 int crystal=g.aim.targetAt(b.x,b.y,b.z);
                 if(crystal>=0){g.aim.shatter(crystal);blocked=true;break;}
-                for(Fox m:g.foxes)if(Aim.contact(m,b.x,b.y,b.z)){contact=m;break;}
+                if(b.size>0&&clash(b)){blocked=true;break;}
+                for(Fox m:g.foxes)if(g.aim.contact(m,b.x,b.y,b.z)){contact=m;break;}
                 if(contact!=null)break;
             }
             if(contact!=null||b.life<=0||blocked){
                 b.life=0;
+                if(b.spell.form==Form.BURST||b.spell.school==EARTH&&b.charge>.35f){
+                    if(b.y<g.floor(b.x,b.z)+1.5f||blocked)g.j.crater(b.x,b.z,1.8f+3*b.charge+b.size*4);
+                }
+                if(contact!=null){
+                    if(b.spin>0)push(contact,g.x,g.z,b.spin*2);
+                    if(b.coat>=0)impact(contact,ALL[b.coat*7],.34f);
+                }
                 if(b.spell.form==Form.BURST){
                     float r=b.spell.radius*(1+b.charge*.35f);
-                    for(Fox m:g.foxes)if(m.hp>0&&len(len(m.x-b.x,m.z-b.z),ground(m.x,m.z)+.68f-b.y)<=r
+                    for(Fox m:g.foxes)if(m.hp>0&&len(len(m.x-b.x,m.z-b.z),g.centre(m)-b.y)<=r
                             &&clear(b.x,b.z,m.x,m.z))impact(m,b.spell,b.power);
                     g.burst(b.x,b.y,b.z,b.spell.color);
                 }
@@ -327,7 +351,7 @@ final class Battle {
         }
     }
     void dodge(){
-        if(stamina<22||rollCd>0||g.y>ground(g.x,g.z)+.1f)return;
+        if(stamina<22||rollCd>0||g.y>g.floor(g.x,g.z)+.1f)return;
         float a=len(g.stickX,g.stickY)>.15f?(float)Math.atan2(g.stickX,g.stickY)+g.yaw:g.yaw;
         rollX=sin(a);rollZ=-cos(a);g.facing=PI-a;roll=.48f;rollCd=.86f;
         stamina-=22;slash=0;g.aim.cancel();g.sfx=2;
@@ -361,19 +385,19 @@ final class Battle {
             if(f.ritual<=0){
                 f.wait=3.4f;
                 int color=f.species==2?0x77deff:0xff9254;
-                ray(f.x,ground(f.x,f.z)+.75f,f.z,f.aimX,ground(f.aimX,f.aimZ),f.aimZ,color);
-                g.burst(f.aimX,ground(f.aimX,f.aimZ)+.3f,f.aimZ,color);
-                if(len(g.x-f.aimX,g.z-f.aimZ)<1.86f&&g.hit<=0&&!wall(g.x,g.z))incoming(f);
+                ray(f.x,g.centre(f),f.z,f.aimX,f.aimY,f.aimZ,color);
+                g.burst(f.aimX,f.aimY+.3f,f.aimZ,color);
+                if(Math.abs(g.y-f.aimY)<1.86f&&len(g.x-f.aimX,g.z-f.aimZ)<1.86f&&g.hit<=0&&!wall(g.x,g.z))incoming(f);
             }
             return true;
         }
-        if(f.wait<=0&&d>3&&d<10&&clear(f.x,f.z,g.x,g.z)){
-            f.aimX=g.x;f.aimZ=g.z;f.ritual=1.36f;return true;
+        if(f.wait<=0&&d>(g.j.boss(f)?0:3)&&d<(g.j.boss(f)?18:10)&&clear(f.x,f.z,g.x,g.z)){
+            f.aimX=g.x;f.aimY=g.y;f.aimZ=g.z;f.ritual=1.36f;return true;
         }
         return false;
     }
     void incoming(Fox f){
-        if(roll>0)return;
+        if(roll>0){g.j.slow=1.6f;return;}
         for(Zone q:zones)if(q.life>0&&q.spell.form==Form.WALL){
             for(int i=1;i<=21;i++)if(q.blocks(f.x+(g.x-f.x)*i/22,f.z+(g.z-f.z)*i/22))return;
         }
@@ -400,7 +424,7 @@ final class Battle {
         if(roll>0){
             roll-=dt;float d=dt*(6+5*sin(PI*sat(roll/.48f)));
             float x=g.x+rollX*d,z=g.z+rollZ*d;
-            if(!g.world.blocked(x,z,.32f)){g.x=x;g.z=z;g.y=ground(x,z);}
+            if(!g.blocked(x,z,.32f)){g.x=x;g.z=z;g.y=g.floor(x,z);}
         }
         if(roll<=0&&slash<=0)stamina=Math.min(100,stamina+dt*18);
         if(storm>0){
@@ -409,7 +433,7 @@ final class Battle {
                 stormCd=1;
                 Fox f=nearest(stormX,stormZ,10,false);
                 float x=f==null?stormX+sin(storm*3)*3:f.x,z=f==null?stormZ+cos(storm*3)*3:f.z;
-                ray(x,12,z,x,ground(x,z),z,0x95dfff);area(ALL[13],x,z,2.4f,stormPower,false);
+                ray(x,12,z,x,g.floor(x,z),z,0x95dfff);area(ALL[13],x,z,2.4f,stormPower,false);
             }
         }
         for(Zone q:zones)if(q.life>0){
@@ -419,7 +443,7 @@ final class Battle {
             if(q.spell.id==27){q.x=g.x;q.z=g.z;}
             area(q.spell,q.x,q.z,q.r,q.power,false);
             if(q.spell.school==WIND)for(Fox f:g.foxes)if(f.hp>0&&len(f.x-q.x,f.z-q.z)<q.r)push(f,q.x,q.z,-6);
-            if(q.spell.id==76)ray(q.x+2,12,q.z+2,q.x,ground(q.x,q.z),q.z,0xff8938);
+            if(q.spell.id==76)ray(q.x+2,12,q.z+2,q.x,g.floor(q.x,q.z),q.z,0xff8938);
         }
         if(summon>0){
             summon-=dt;petCd-=dt;
@@ -432,7 +456,7 @@ final class Battle {
                 else{
                     Fox f=nearest(g.x,g.z,s.radius,false);
                     if(f!=null){
-                        ray(petX,petY,petZ,f.x,ground(f.x,f.z)+.6f,f.z,s.color);
+                        ray(petX,petY,petZ,f.x,g.floor(f.x,f.z)+.6f,f.z,s.color);
                         if(pet==2||pet==4)interrupt(f,pet==4?1.6f:.95f);
                         if(pet==6)area(ALL[0],f.x,f.z,3,27f/g.damage(),false);
                         else damage(f,s.strength,s.color);

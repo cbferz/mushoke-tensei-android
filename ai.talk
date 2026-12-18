@@ -121,3 +121,7 @@ Validation:
 [2026-12-18 | ChatGPT | rewrite/aether-valley 1.2]
 - Hero, Render and world.vert share 15 palette entries. Keep the two ankle slots in sync. Aim and Battle share contact geometry. Game.spend tracks the permanent mana reserve. The new parallel package ends in .freecast.
 - Checked 1,286 assertions, 252 touch assignments, normal and charged rendering for all 84 spells on Mesa ES 3.2 and a 54,000-tick simulation. Device performance remains unmeasured.
+
+[2026-12-18 | ChatGPT | rewrite/aether-valley 1.3]
+- Atlas opens from the location badge. Journey swaps expedition enemies while retaining the valley. Keep Ledger fields, rune IDs, JSON schema 4 and snapshot restoration compatible. The parallel package ends in .chronicles.
+- Ran 1,964 assertions including path reachability, inheritance and save round trips, 252 book assignments, 54,000 simulation steps and normal/charged rendering of all 84 spells in Mesa ES 3.2. Android document picker and phone performance need a device check.

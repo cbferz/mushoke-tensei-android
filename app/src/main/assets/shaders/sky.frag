@@ -3,7 +3,7 @@ precision highp float;
 #include_noise
 in vec2 uv;
 uniform vec3 sun,air;
-uniform float time,day,cloud;
+uniform float realm,time,day,cloud;
 uniform mat3 orientation;
 out vec4 color;
 void main(){
@@ -20,5 +20,18 @@ void main(){
     c+=stars*(1.-day);
     vec3 clouds=mix(vec3(.16,.19,.32),mix(vec3(.73,.84,.96),vec3(1.,.992,.92),smoothstep(.51,.68,n)),day);
     c=mix(c,clouds*(1.-cloud*.2),coverage*.97);
+    if(realm==1.&&d.y<0.){
+        vec2 q=d.xz/max(.06,-d.y)*1.8+time*.018;
+        float t=noise(q)*.65+noise(q*3.)*.25+noise(q*9.)*.1;
+        c=mix(c,vec3(.39,.66,.91)+smoothstep(.24,.84,t)*vec3(.67,.4,.12),smoothstep(.02,.31,-d.y)*day);
+    }
+    if(realm==2.)c=air*(.66+.8*smoothstep(-.4,.74,d.y));
+    if(realm==3.){
+        float band=.22+.13*sin(d.x*4.+time*.13)+.18*d.z;
+        float curtain=exp(-abs(d.y-band)*6.)*noise(d.xz*vec2(71.,1.)+time*.09);
+        c=mix(air,vec3(.035,.026,.18),smoothstep(-.28,.6,d.y));
+        c+=curtain*vec3(.12,.95,.77)+step(.996,hash(floor(d.xy*231.)))*.85;
+    }
+    if(realm==5.)c=air;
     color=vec4(c,1.);
 }

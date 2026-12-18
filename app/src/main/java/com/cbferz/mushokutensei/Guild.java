@@ -36,6 +36,7 @@ final class Guild {
         }
     }
     static void locate(Game g,int school){
+        if(g.j.area!=0)g.j.go(0);
         for(Site p:g.world.sites)if(p.type==PERSON&&p.id==school+6){
             g.show(Game.Screen.PLAY);
             if(p.id==g.battle.ally||len(p.x-g.x,p.z-g.z)<2.4f){g.note(p.name()+" рядом");return;}
@@ -68,6 +69,7 @@ final class Guild {
             float d=len(g.x-p.x,g.z-p.z),phase=g.time*.34f+p.id;
             float x=p.homeX,z=p.homeZ;
             p.gesture=Math.max(0,p.gesture-dt);
+            if(follows&&b.ally==p.id&&g.j.command==2){p.walk=0;continue;}
             if(follows){
                 x=g.x-1.42f*cos(g.yaw)-.84f*sin(g.yaw);z=g.z-1.42f*sin(g.yaw)+.84f*cos(g.yaw);
                 if(d>8){
