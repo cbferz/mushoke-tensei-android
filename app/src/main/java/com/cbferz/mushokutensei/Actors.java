@@ -21,7 +21,7 @@ final class Actors {
         boolean blink=(t+i*.738f)%4.7f<.12f;
         boolean robe=i==0||i==4||i==7||i==11||i==15||i==16,broad=i==1||i==3||i==8||i==13;
         float chest=broad?.276f:.213f;
-        m.frame(p.x,ground(p.x,p.z),p.z,p.heading,HEIGHT[i]);
+        m.frame(p.x,m.floor(p.x,p.z),p.z,p.heading,HEIGHT[i]);
         for(int s:SIDES){
             float a=s*.108f,dz=s*step*.196f,foot=Math.max(0,s*cos(p.phase))*.11f*p.walk;
             float reach=len(.712f-foot,dz);
@@ -126,7 +126,7 @@ final class Actors {
         float a=sin(t*9)*Math.min(1,f.speed),b=.045f*sin(t*4)+.04f*Math.abs(a);
         float lunge=f.wind>0?sat((.24f-f.wind)*5):0;
         b-=.12f*sat(f.wind*5);b+=.13f*lunge;
-        m.frame(f.x+.46f*lunge*sin(f.angle),ground(f.x,f.z),f.z+.46f*lunge*cos(f.angle),f.angle,1+f.species*.071f);
+        m.frame(f.x+.46f*lunge*sin(f.angle),m.floor(f.x,f.z),f.z+.46f*lunge*cos(f.angle),f.angle,1+f.species*.071f);
         if(f.species>0){
             m.mat=GLOW;
             for(int i=0;i<f.species;i++)m.pillar(0,.801f+b,-.25f+i*.183f,.078f,0,.29f+i*.059f,5,

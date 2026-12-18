@@ -29,7 +29,35 @@ final class Journey {
     boolean academy,fort,family,armor,first,flight,crouch,rift,language;
     final float[][] pits=new float[12][4];
     int pitIndex;
-    Journey(Game game){g=game;forge=new Forge(g);}
+    final Valley.Site[] residents=new Valley.Site[9];
+    Journey(Game game){
+        g=game;forge=new Forge(g);
+        for(int i=0;i<residents.length;i++)residents[i]=new Valley.Site(Valley.PERSON,i,-1,0,0);
+    }
+    int population(){return area==LAND?Math.max(0,2*town-Integer.bitCount(damage))+(army>0?1:0):0;}
+    void streets(float dt){
+        for(int i=0;i<population();i++){
+            Valley.Site p=residents[i];float t=g.time*.23f+i*1.52f;
+            float lane=p.id%2==0?1:-1;
+            float x=lane*(3.25f+sin(t*.72f)),z=sin(t)*9;
+            if(rift){x=lane*4;z=10+i*.67f;}
+            if(g.day>20||g.day<6)z*=.55f;
+            float d=len(x-p.x,z-p.z);
+            if(d>12){p.x=x;p.z=z;}
+            p.gesture=Math.max(0,p.gesture-dt);
+            if(len(p.x-g.x,p.z-g.z)<2.1f&&!rift){
+                p.heading=turn(p.heading,(float)Math.atan2(g.x-p.x,g.z-p.z),.14f);
+                if(!p.greeted){p.gesture=1.3f;p.greeted=true;}
+                p.walk=0;continue;
+            }
+            p.greeted=false;
+            if(d<.02f){p.walk=0;continue;}
+            float step=Math.min(d,dt*(rift?4.7f:1.55f));
+            p.heading=(float)Math.atan2(x-p.x,z-p.z);
+            p.x+=step*sin(p.heading);p.z+=step*cos(p.heading);
+            p.phase+=step*6;p.walk=sat(step/dt);
+        }
+    }
     boolean portalBlocked(float x,float z,float r){
         if(area!=SKY)return false;
         return len(x+15,z+9)<2.6f+r||len(x-15,z+16)<2.6f+r||len(x-1,z+35)<2.2f+r;
@@ -89,6 +117,9 @@ final class Journey {
         if(area==0){returnX=g.x;returnZ=g.z;valley=g.foxes;}
         area=id;transport=id==SKY?0:1;flight=false;first=false;melody=0;altitude=id==SKY?2.2f:id==SONG?3:id==DEEP?1:0;
         g.x=id==0?returnX:0;g.z=id==0?returnZ:id==HALL?4:id==DEEP?11:13;
+        if(id==LAND)for(int i=0;i<residents.length;i++){
+            residents[i].x=i%2==0?3:-3;residents[i].z=i*2-7;
+        }
         if(solid(g.x,g.z,.32f)){g.x=0;g.z=id==HALL?4:13;}
         g.y=floor(g.x,g.z)+altitude;g.yaw=g.dy=g.pace=0;g.facing=PI;g.pitch=id==SKY||id==SONG?.06f:.16f;
         g.waypoint=false;g.talking=null;g.cast=g.castCd=0;tide=flow=ice=0;g.ward=3;
@@ -100,7 +131,7 @@ final class Journey {
         resetFoes();g.show(PLAY);g.dirty=true;
     }
     String foe(Fox f){
-        if(!boss(f))return Battle.FOES[f.species];
+        if(!boss(f))return area==RUINS?"Дозорный печати":area==LAND?"Тень разлома":Battle.FOES[f.species];
         return area==SKY?"Алый дракон":area==DEEP?"Левиафан":area==RUINS?"Страж печати":area==LAND?"Демон разлома":area==ICE?"Белый великан":"Князь песка";
     }
     void kill(Fox f){
@@ -130,6 +161,8 @@ final class Journey {
         if(area==RUINS)return live()==0?(depth==3?"Забрать реликвию":"Спуск ниже"):"Осталось врагов  "+live();
         if(area==HALL)return "Выйти из дома";
         if(open()){
+            if(area==LAND)for(int i=0;i<population();i++)if(len(g.x-residents[i].x,g.z-residents[i].z)<2.1f)
+                return "Поговорить";
             for(int i=0;i<buildings();i++)if(standing(i)&&nearHome(i,g.x,g.z,4))return "Войти в дом";
             if(area==LAND&&(history&2)!=0&&len(g.x+12,g.z-11)<4&&ore==0)return "Взять метеорит";
             return area==LAND?"Совет города":"Караван";
@@ -152,6 +185,13 @@ final class Journey {
             else{depth++;go(RUINS);}return;
         }
         if(area==HALL){go(view);return;}
+        if(area==LAND&&nearby().equals("Поговорить")){
+            if(rift)g.note("Страж разлома к северу от башни. Помоги нам!");
+            else if(damage!=0)g.note("Нужен ремонт. Совет возьмёт 10 монет.");
+            else if((history&2)!=0&&ore==0)g.note("Метеорит упал на юго-западе. Ищи золотой камень.");
+            else g.note(academy?"В академии учат выбранной школе за 10 монет.":"Караван идёт в дюны. Возьми груз в гильдии.");
+            return;
+        }
         if(nearby().equals("Войти в дом")){view=area;go(HALL);return;}
         if(area==LAND&&(history&2)!=0&&len(g.x+12,g.z-11)<4&&ore==0){ore=1;staff+=2;g.note("Метеоритная руда  ·  Посох +2");return;}
         tab=area==LAND?2:4;g.show(ATLAS);
@@ -202,6 +242,7 @@ final class Journey {
         if(area==SONG&&festival!=year&&len(g.x+10,g.z+11)<4&&Math.abs(g.y-5)<4){
             festival=year;g.gems+=3;g.reward(60);g.note("Дар золотого кита  ·  3 кристалла");
         }
+        if(area==LAND)streets(dt);
         if((seasonTime+=dt)>=165)season();
         food=Math.max(0,food-dt*.043f);rest=Math.max(0,rest-dt*(g.sprint?.13f:.035f));
         flow-=dt;ice-=dt;tide-=dt;cool-=dt;slow-=dt;
@@ -210,6 +251,7 @@ final class Journey {
             if(shield==0&&g.ward<=0)g.health-=dt*4;
         }
         if(area==LAND&&(history&32)!=0&&len(g.x-13,g.z+14)<4&&g.y<.4f&&ice<=0&&g.ward<=0)g.health-=dt*13;
+        if(armor&&g.mana<.05f)armor=false;
         if(armor&&g.mana>0){g.battle.armor=1;g.mana=Math.max(0,g.mana-2*dt);}
         if((petCd-=dt)<=0&&(dragon>=1||command==1&&g.battle.ally>=6)){
             Fox f=g.battle.nearest(g.x,g.z,13,false);

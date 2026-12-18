@@ -174,6 +174,10 @@ final class Isles {
             m.reset();
         }
         if(a==LAND){
+            for(int i=0;i<j.population();i++){
+                Valley.Site p=j.residents[i];
+                Actors.villager(m,p,t,len(g.x-p.x,g.z-p.z)<8);
+            }
             if(j.academy&&j.town==2)tower(m,0,-14,0x633995);
             if((j.history&32)!=0){m.mat=GLOW;m.pillar(13,-3,-14,4,4,3.05f,18,j.ice>0?TEAL:0xff4a12);}
             if((j.history&2)!=0&&j.ore==0){m.mat=GLOW;m.oval(-12,.46f,11,.75f,1.4f,.75f,6,0xffba57);}
@@ -206,6 +210,30 @@ final class Isles {
             }
         }m.reset();
     }
+    static void sentinel(Mesh m,Game g,Game.Fox f,float t){
+        boolean boss=g.j.boss(f);int a=g.j.area;
+        int body=f.hurt>0?0xff9671:a==ICE?0x6593bc:a==SAND?0xb0533a:a==LAND?0x382452:0x455472;
+        int light=a==ICE?TEAL:a==LAND?0xe684ff:GOLD;
+        float step=sin(5*t)*sat(f.speed),lift=.09f*sin(3*t);
+        m.frame(f.x,g.floor(f.x,f.z),f.z,f.angle,boss?1.57f:.87f);
+        m.mat=STONE;
+        m.pillar(0,.71f+lift,0,.26f,.58f,.72f,7,body);
+        m.pillar(0,1.39f+lift,0,.54f,.43f,.12f,7,GOLD);
+        m.box(0,1.68f+lift,0,.57f,.51f,.49f,body);
+        for(int s:SIDES){
+            m.mat=STONE;
+            m.beam(s*.22f,.79f+lift,0,s*.27f,.16f,.32f*s*step,.17f,.21f,6,body);
+            m.box(s*.27f,.13f,.32f*s*step+.07f,.38f,.26f,.55f,INK);
+            m.oval(s*.61f,1.3f+lift,0,.31f,.29f,.33f,6,body);
+            float swing=f.ritual>0?1.09f:s*step*.32f;
+            m.beam(s*.63f,1.26f+lift,0,s*.76f,.58f+lift+swing,.27f+swing*.55f,.15f,.23f,6,body);
+            m.mat=GLOW;
+            m.box(s*.13f,1.71f+lift,.252f,.17f,.054f,.034f,light);
+            if(boss)m.beam(s*.23f,1.85f+lift,0,s*.43f,2.32f+lift,-.21f,.134f,.008f,5,light);
+        }
+        m.oval(0,1.14f+lift,.48f,.119f,.23f,.135f,6,light);
+        m.reset();
+    }
     static void draw(Mesh m,Game g){
         Journey j=g.j;int a=j.area;float t=g.time;
         if(a==SKY||a==SONG){
@@ -219,7 +247,9 @@ final class Isles {
                 island(m,1,4,-35,7,true,t);
                 if(j.fort)for(int k=0;k<5;k++)tower(m,-15+cos(k*1.256)*7,-9+sin(k*1.256)*7,0x8a4729);
             }else{
-                whale(m,2+sin(t*.4)*3,6+sin(t),-6, -1.02f,2.83f,t,false);
+                float wx=2+sin(t*.4)*3,wz=-6;
+                float high=6+sin(t)+8*(1-sat((len(g.x-wx,g.z-wz)-6)/9));
+                if(j.transport!=2&&len(g.x-wx,g.z-wz)>5)whale(m,wx,high,wz,-1.02f,2.83f,t,false);
                 if(j.festival!=j.year)whale(m,-10,5,-11,.44f,1.2f,t,true);
                 for(int i=0;i<6;i++)whale(m,-25+i*8,12+i,-25-i*4,1.2f,1.3f,t+i,false);
             }
@@ -229,9 +259,9 @@ final class Isles {
         for(Game.Fox f:g.foxes)if(f.hp>0){
             float h=g.centre(f);int c=f.hurt>0?0xff9267:0xad3a36;
             if(j.boss(f)&&a==DEEP)whale(m,f.x,h,f.z,f.angle,1.49f,t,false);
-            else if(j.boss(f))dragon(m,f.x,h+.4f,f.z,f.angle,1.3f,t,c);
-            else{m.frame(f.x,h,f.z,f.angle,1);m.mat=STONE;m.oval(0,0,0,.59f,.86f,.54f,8,INK);
-                m.mat=GLOW;m.box(0,.33f,.49f,.52f,.16f,.17f,0xff774a);m.reset();}
+            else if(a==SKY)dragon(m,f.x,h+.4f,f.z,f.angle,1.3f,t,c);
+            else if(!j.boss(f)&&(a==SAND||a==ICE))Actors.fox(m,f,t);
+            else sentinel(m,g,f,t);
         }
     }
     static void travel(Mesh m,Game g){

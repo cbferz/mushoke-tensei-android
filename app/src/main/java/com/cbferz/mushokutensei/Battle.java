@@ -259,7 +259,7 @@ final class Battle {
         if(amount>4)g.burst(f.x,g.floor(f.x,f.z)+.65f,f.z,color);
         if(f.hp<=0){
             f.wait=90;f.wind=0;f.resetStatus();g.gold+=9;g.gems++;
-            g.note(FOES[f.species]+"  ·  +9 монет   +1 кристалл");g.reward(f.species==3?62:38);g.j.kill(f);
+            g.note(g.j.foe(f)+"  ·  +9 монет   +1 кристалл");g.reward(f.species==3?62:38);g.j.kill(f);
         }
     }
     void area(Spell s,float x,float z,float radius,float power,boolean cone){
