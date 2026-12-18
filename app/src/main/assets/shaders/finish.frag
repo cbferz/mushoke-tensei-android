@@ -2,7 +2,8 @@
 precision highp float;
 in vec2 uv;
 uniform highp sampler2D scene,depth;
-uniform vec3 pixel;
+uniform vec3 pixel,disc;
+uniform float ultra;
 uniform float impact,day;
 out vec4 color;
 float metres(vec2 p){
@@ -30,6 +31,22 @@ void main(){
     c=clamp((c-.39)*1.09+.39,0.,1.4);
     c+=vec3(.014,.028,.043)*max(0.,1.-2.*c.g);
     c-=max(c-.86,vec3(0.))*.44;
+    if(ultra>.5){
+        // Use the depth buffer to occlude shafts behind buildings and foliage.
+        if(disc.z>.001){
+            vec2 path=disc.xy-p;
+            float contribution=0.;
+            for(int i=1;i<=12;i++){
+                vec2 q=p+path*(float(i)*.055);
+                if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))break;
+                contribution+=smoothstep(.9988,.99998,texture(depth,q).r)*(1.-float(i)*.046);
+            }
+            c+=vec3(1.,.79,.48)*disc.z*.024*contribution*exp(-length(path)*2.1);
+        }
+        vec3 local=(texture(scene,p-vec2(pixel.x,0.)).rgb+texture(scene,p+vec2(pixel.x,0.)).rgb
+                  + texture(scene,p-vec2(0.,pixel.y)).rgb+texture(scene,p+vec2(0.,pixel.y)).rgb)*.25;
+        c+=clamp((texture(scene,p).rgb-local)*.25,-.032,.032);
+    }
     float edge=dot(uv,uv);
     c*=1.-smoothstep(.32,2.1,edge)*.24;
     c+=vec3(.31,.033,.014)*impact*edge;

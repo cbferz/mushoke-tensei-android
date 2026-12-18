@@ -36,7 +36,10 @@ void main(){
         c=mix(air,vec3(.035,.026,.18),smoothstep(-.28,.6,d.y));
         c+=curtain*vec3(.12,.95,.77)+step(.996,hash(floor(d.xy*231.)))*.85;
     }
-    if(realm==5.)c=air;
+    if(realm==5.||realm==15.)c=air;
+    if(realm==12.||realm==16.)c=mix(c,vec3(1.,.61,.337),.47*(1.-high));
+    if(realm==11.)c+=vec3(.24,.063,.17)*(1.-high);
+    if(realm==13.)c=mix(vec3(.94,.31,.095),vec3(.19,.084,.2),smoothstep(.0,.65,d.y))*(.57+c*.58);
     if(realm==9.)c=mix(vec3(.87,.41,.19),vec3(.16,.11,.21),smoothstep(.0,.6,d.y))*(.62+c*.52);
     color=vec4(c,1.-shadows);
 }

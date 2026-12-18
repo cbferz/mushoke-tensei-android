@@ -95,6 +95,13 @@ final class Render {
         finish.vec("pixel",1f/width,1f/height,aspect);
         finish.value("impact",title?0:sat(game.hit*3));
         finish.value("day",day);
+        // Project a direction with w=0 so translation never affects the sun.
+        float x=vp[0]*sunX+vp[4]*sunY+vp[8]*sunZ;
+        float y=vp[1]*sunX+vp[5]*sunY+vp[9]*sunZ;
+        float w=vp[3]*sunX+vp[7]*sunY+vp[11]*sunZ;
+        float strength=game.ultra&&w>.18f&&game.j.area!=Reign.CRYPT&&game.j.area!=Journey.HALL?day*(1-cloud):0;
+        finish.vec("disc",.5f+.5f*x/Math.max(w,.18f),.5f+.5f*y/Math.max(w,.18f),strength);
+        finish.value("ultra",game.ultra?1:0);
         glDrawArrays(GL_TRIANGLES,0,3);glEnable(GL_DEPTH_TEST);
     }
     final Hero hero;
@@ -157,6 +164,13 @@ final class Render {
         float yaw=title?.045f*sin(game.skyTime*.17):game.yaw,tilt=title?.02f:game.pitch;
         float range=title?3.16f:game.zoom,tx=title?.52f:game.x,ty=title?1.09f:game.y+1.06f-.26f*sat((3.44f-game.zoom)/1.15f),tz=title?13:game.z;
         Aim aim=game.aim;
+        if(!title&&game.j.area==Reign.SIEGE&&!game.j.first){
+            ty+=.38f;tilt+=.066f;range+=.68f;
+        }
+        if(!title&&!game.j.first&&!aim.held&&game.art.cinema>0){
+            float blend=sin(PI*sat(game.art.cinema/.53f));
+            yaw=turn(yaw,game.art.finalYaw+.43f,blend);range*=1-.32f*blend;tilt-=.14f*blend;
+        }
         if(!title&&game.duel.here()&&!game.j.first){
             float offset=.73f*(1-ease(aim.focus));
             tx+=cos(yaw)*offset;tz+=sin(yaw)*offset;ty+=.26f;
@@ -220,6 +234,11 @@ final class Render {
         b=.29f+day*.61f-dusk*.36f-cloud*.15f*day;
         mist=(!title&&game.weather==1)?.0015f:.000095f+cloud*.00013f;
         if(!title)switch(game.j.area){
+            case Reign.CRYPT:r=.12f;g=.16f;b=.26f;mist=.0031f;day=.56f;break;
+            case Reign.CITY+1:r=.89f;g=.68f;b=.81f;mist=.00031f;break;
+            case Reign.CITY+2:r=.98f;g=.76f;b=.52f;mist=.00051f;break;
+            case Reign.CITY+3:r=.61f;g=.22f;b=.19f;mist=.00056f;day=.57f;break;
+            case Reign.SIEGE:r=.92f;g=.47f;b=.24f;mist=.00031f;day=.81f;break;
             case Journey.DUEL:r=.48f;g=.34f;b=.34f;day=.56f;mist=.00033f;break;
             case Journey.DEEP:r=.035f;g=.34f;b=.47f;mist=.00175f;day=.8f;break;
             case Journey.SONG:r=.21f;g=.22f;b=.45f;day=.41f;mist=.00024f;break;

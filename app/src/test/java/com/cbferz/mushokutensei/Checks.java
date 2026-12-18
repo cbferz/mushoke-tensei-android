@@ -466,7 +466,7 @@ public final class Checks {
         old=Progress.decode(m);expect(old.duel.level==3&&old.blade.rank==4&&old.blade.focus==0,"corrupt sword save");
     }
     public static void main(String[] args) throws java.io.IOException {
-        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();
+        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
         System.out.println("Passed "+checks+" checks.");
     }
 }

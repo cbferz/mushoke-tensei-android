@@ -41,7 +41,7 @@ final class Hero {
         return joint==114||joint==134?11:12;
     }
     void bone(int i,float[] m){System.arraycopy(m,0,palette,i*16,16);}
-    float[] hand;
+    float[] hand,otherHand;
     void animate(Game g,boolean title){
         Battle b=g.battle;
         float t=g.skyTime,pace=title?0:g.pace,walk=sin(g.stride)*pace;
@@ -61,7 +61,7 @@ final class Hero {
         float aimWeight=Math.max(charge,cast);
         float sweep=(b.chain==1?-1:1)*sin(TAU*progress)*swing;
         float rest=g.screen==Game.Screen.DIALOG&&!title?1:0;
-        boolean twoHands=g.j.forge.slot==b.active&&g.j.forge.v[1]==3||(g.aim.held?b.current():Grimoire.ALL[b.lastId]).cost>=30;
+        boolean twoHands=g.art.left==1||g.j.forge.slot==b.active&&g.j.forge.v[1]==3||(g.aim.held?b.current():Grimoire.ALL[b.lastId]).cost>=30;
         float run=sat((pace-1)/.35f),moving=sat(pace)*(1-air)*(1-tuck);
         float step=cos(g.stride);
         float dip=moving*(.36f+(.54f+.43f*run)*step*step);
@@ -88,6 +88,12 @@ final class Hero {
             float z=-.19f-(phase*(2.85f+.98f*run)+transfer*transfer*(.64f+1.13f*run))*moving;
             float rise=transfer*transfer*(1.12f+1.42f*run)*(1+.37f*phase)*moving;
             float down=7.29f-dip-rise;
+            if(!title&&air<.1f&&tuck<.1f){
+                float footX=g.x+.092f*s*cos(g.facing)+z*.104f*sin(g.facing);
+                float footZ=g.z-.092f*s*sin(g.facing)+z*.104f*cos(g.facing);
+                float slope=g.floor(footX,footZ)-g.y;
+                down-=clamp(slope*9.6f,-.46f,1.43f)*(1-transfer);
+            }
             float flex=(float)Math.acos(clamp((down*down+z*z-26.608f)/26.608f,-1,1));
             float knee=Math.max(0,flex-.052f)+air*.88f+1.23f*tuck+.94f*crouch;
             knee+=swim*(.25f+.21f*sin(6*t+s*PI/2));
@@ -110,13 +116,14 @@ final class Hero {
             if(side==1){
                 lift+=swing*(b.chain==2?1.93f:1.35f);
                 spread+=sweep*.93f;
-            }else spread+=swing*.52f;
+            }else {spread+=swing*.52f;if(g.art.weapon==1)lift+=swing*1.3f;if(g.art.echo>0)lift+=1.34f*sat(g.art.echo*3);}
             float[] shoulder=pivot(1.46f*s,12.52f,-.163f,mul(rx(-stride*.52f*(1-aimWeight)-lift+.13f),rz(-s*(1.36f-spread))));
             float[] arm=mul(trunk,shoulder);
             bone(9+side*2,arm);
             float bend=.28f+.47f*pace+.17f*lift+.37f*tuck+.62f*guard+(side==0?1.56f*drink:0);
             float[] fore=mul(arm,pivot(3.61f*s,12.52f,-.163f,ry(-s*bend)));
             bone(10+side*2,fore);
+            if(side==0)otherHand=mul(model,mul(fore,at(6.19f,12.52f,-.16f)));
             if(side==1)hand=mul(model,mul(fore,at(-6.19f,12.52f,-.16f)));
         }
     }

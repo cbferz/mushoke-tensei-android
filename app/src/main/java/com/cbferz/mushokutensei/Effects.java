@@ -27,12 +27,12 @@ final class Effects {
     }
     static void regalia(Mesh m,Game g,boolean title){
         if(!title&&g.j.first)return;
-        float t=g.skyTime,f=title?-.55f:g.facing,run=title?0:g.pace;
+        float t=g.skyTime,f=title?-.55f:g.facing,run=title?0:g.art.cloth;
         if(!title&&g.battle.roll>0)return;
         float low=title?0:g.j.crouch?.17f:run*.046f;
         m.frame(title?1.69f:g.x,(title?0:g.y)-low,title?13:g.z,f,title?1:g.j.age<18?.95f:1.04f);
         // A pleated travelling mantle. The lower rings trail the body in motion.
-        int ink=g.battle.style==0?0x972332:g.battle.style==1?0x174571:0x155451;
+        int ink=g.art.cape!=0?Arts.DYE[g.art.cape]:g.battle.style==0?0x972332:g.battle.style==1?0x174571:0x155451;
         for(int i=0;i<10;i++){
             float u=(i-5)*.2f,v=u+.2f;
             for(int j=0;j<7;j++){
@@ -50,7 +50,8 @@ final class Effects {
         }
         m.mat=STEEL;
         for(int a:Actors.SIDES){
-            m.oval(a*.198f,1.304f,0,.123f,.083f,.167f,8,0x596275);
+            m.oval(a*.198f,1.304f,0,.123f+.027f*g.art.gear,.083f+.014f*g.art.gear,.167f,8,g.art.gear==3?0xffbe55:0x596275);
+            for(int j=0;j<g.art.gear;j++)m.beam(a*.27f,1.34f,0,a*(.34f+.024f*j),1.4f+j*.059f,-.05f*j,.036f,0,5,0xe9aa56);
             m.beam(a*.22f,1.31f,-.15f,a*.088f,1.23f,.143f,.026f,.024f,5,0xd3a95b);
         }
         m.oval(0,1.249f,.162f,.074f,.082f,.035f,7,0xcb9346);
@@ -91,6 +92,9 @@ final class Effects {
             }
             m.reset();
         }
+        if(g.art.echo>0||g.art.left==1&&g.aim.held){
+            m.mat=EMBER;m.oval(hero.otherHand[12],hero.otherHand[13],hero.otherHand[14],.17f,.17f,.17f,9,Grimoire.ALL[b.slots[1]].color);m.reset();
+        }
         if(!blade.held&&b.thrown<=0&&b.slash<=0&&b.parry<=0)return;
         float x=hero.hand[12],y=hero.hand[13],z=hero.hand[14];
         float f=g.facing,phase=1-sat(b.slash/.39f),sign=b.chain==1?-1:1;
@@ -107,7 +111,29 @@ final class Effects {
             yaw=f+q*TAU*3;pitch=.12f;
         }
         m.frame(x,y,z,yaw,1);
-        Sanctum.sword(m,cos(pitch),sin(pitch),color,b.style,1.41f,0,0,0);
+        int weapon=g.art.weapon;float vertical=sin(pitch),v=cos(pitch);
+        if(weapon==6){
+            m.mat=WOOD;
+            for(int s:Actors.SIDES){
+                m.beam(0,0,0,0,s*.45f,.13f,.041f,.029f,6,0xc58245);
+                m.beam(0,s*.45f,.13f,0,s*.83f,-.14f,.029f,.014f,6,0xad6a34);
+                m.beam(0,s*.83f,-.14f,0,0,-.34f,.008f,.008f,4,0xffdb9c);
+            }
+            m.mat=STEEL;m.beam(0,0,-.34f,0,0,.72f,.016f,.016f,5,0xecddb2);
+        }else if(weapon==4||weapon==7){
+            m.mat=WOOD;m.beam(0,-vertical*.66f,-v*.66f,0,vertical*1.67f,v*1.67f,.043f,.038f,7,0x8e5736);
+            m.mat=STEEL;
+            if(weapon==4)m.beam(0,vertical*1.67f,v*1.67f,0,vertical*2.35f,v*2.35f,.131f,.003f,6,0xf6efde);
+            else for(int i=0;i<8;i++){
+                float u=i*.15f,w=u+.15f,y1=1.67f-.54f*u*u,y2=1.67f-.54f*w*w;
+                m.beam(u,vertical*y1,v*y1,w,vertical*y2,v*y2,.109f-i*.013f,.096f-i*.013f,6,0xe0efff);
+            }
+        }else{
+            if(weapon==1){m.frame(hero.otherHand[12],hero.otherHand[13],hero.otherHand[14],2*f-yaw,.85f);
+                Sanctum.sword(m,v,vertical,color,1,1.33f,0,0,0);}
+            m.frame(x,y,z,yaw,weapon==3?1.39f:weapon==5?.56f:1);
+            Sanctum.sword(m,v,vertical,color,weapon==2?1:b.style,weapon==2?1.67f:1.41f,0,0,0);
+        }
         if(blade.held){
             for(int i=0;i<15;i++){
                 float a=t*7+i*2.39f,q=(t+i*.18f)%1;

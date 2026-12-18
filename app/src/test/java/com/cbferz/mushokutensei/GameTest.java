@@ -2,6 +2,7 @@ package com.cbferz.mushokutensei;
 
 import org.junit.Test;
 public class GameTest {
+    @Test public void campaign(){CampaignChecks.run();}
     @Test public void traversalAndJump(){Checks.map();}
     @Test public void combatAndProps(){Checks.fight();}
     @Test public void craftingAndTrading(){Checks.economy();}

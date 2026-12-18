@@ -47,7 +47,7 @@ final class Atlas {
                 int[] ids={0,DUEL,4,5,7,8};
                 String[] notes={"Старый мост","Бой "+(g.duel.level+1)+" / 4",TITLES[town],"Этаж "+j.depth,"Караваны","Север"};
                 for(int i=0;i<6;i++)card(h,TRAVEL+ids[i],c+(i-2.5f)*165,538,155,NAMES[ids[i]],notes[i],j.area==ids[i]||i==1);
-                h.center("Цитадель   ·   Победи четверых рыцарей и закали клинок. Побед в турнире   "+g.duel.wins,c,620,19,DIM);
+                h.btn(Crowns.OPEN,"Четыре короны    ·    Кампания 1.9",c,626,525,true);
                 break;
             case 1:
                 Forge f=j.forge;

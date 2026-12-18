@@ -42,6 +42,12 @@ final class Actors {
         m.oval(0,1.511f+breath,nod,.194f,.223f,.19f,10,SKIN);
         m.oval(0,1.606f+breath,-.038f,.212f,.186f,.202f,10,hair);
         for(int s:SIDES){
+            if(m.game!=null&&m.game.realm.city()){
+                int town=m.game.realm.country;
+                if(town==1)m.beam(.12f*s,1.53f+breath,0,.39f*s,1.64f+breath,-.11f,.068f,0,6,SKIN);
+                if(town==2)m.beam(.12f*s,1.66f+breath,0,.22f*s,1.91f+breath,-.08f,.106f,0,5,hair);
+                if(town==3)m.beam(.16f*s,1.66f+breath,0,.31f*s,1.96f+breath,.16f,.093f,0,6,0xe6a24e);
+            }
             float a=s*(chest-.024f),swing=-s*step*.139f;
             float wave=s<0?greet:0;
             float job=s>0&&i==3?Math.max(0,sin(t*4))*.45f:0;
@@ -62,9 +68,9 @@ final class Actors {
                 m.oval(s*.072f,1.523f+breath,.176f+nod,.027f,blink?.007f:.045f,.017f,8,INK);
                 if(!blink)m.oval(s*.077f,1.542f+breath,.19f+nod,.011f,.013f,.009f,6,CREAM);
                 m.beam(.046f*s,1.587f+breath,.173f,.108f*s,1.592f+breath,.16f,.011f,.009f,5,hair);
-                m.beam(.137f*s,1.656f+breath,.075f,.187f*s,(robe?1.19f:1.415f)+breath,.09f,.084f,.018f,6,hair);
+                m.beam(.137f*s,1.656f+breath,.075f,(.187f+.026f*sin(t*4+s))*s,(robe?1.19f:1.415f)+breath,.09f-.042f*p.walk,.084f,.018f,6,hair);
                 m.beam(.129f*s,1.696f+breath,.095f,.017f*s,1.573f+breath,.191f,.068f,.007f,6,hair);
-                m.beam(0,1.424f+breath,.18f,s*.031f,1.433f+breath,.167f,.006f,.004f,4,0xa54e43);
+                m.beam(0,1.424f+breath,.18f,s*.031f,1.433f+breath+.012f*greet*sin(t*16),.167f,.006f,.004f,4,0xa54e43);
                 m.beam(.16f*s,1.504f+breath,0,.232f*s,1.546f+breath,0,.05f,.017f,7,SKIN);
             }
         }
@@ -156,6 +162,7 @@ final class Actors {
         float t=g.skyTime,x=title?0:g.x,z=title?13:g.z;
         m.game=title?null:g;
         if(!title&&g.duel.here())Sanctum.court(m,g);
+        else if(!title&&g.realm.here())CrownScene.draw(m,g);
         else if(!title&&g.j.area!=0)Isles.draw(m,g);
         else{
             mill(m,true,t);
@@ -201,7 +208,7 @@ final class Actors {
             }
         }
         if(title)return;
-        Isles.travel(m,g);
+        CrownScene.extra(m,g);Isles.travel(m,g);
         m.mat=GLOW;
         for(Game.Bolt p:g.bolts)if(p.life>0){
             int color=p.coat>=0?Grimoire.COLOR[p.coat]:p.spell.color;
@@ -235,7 +242,7 @@ final class Actors {
             }
         }
         Effects.draw(m,g);
-        if(g.weather==2&&g.j.area!=Journey.DEEP&&g.j.area!=Journey.HALL&&g.j.area!=Journey.RUINS){
+        if(g.weather==2&&g.j.area!=Journey.DEEP&&g.j.area!=Journey.HALL&&g.j.area!=Journey.RUINS&&g.j.area!=Reign.CRYPT&&g.j.area!=Reign.GAOL){
             for(int i=0;i<265;i++){
                 float u=x+8*sin(i*34.7),v=z+8*cos(i*24.8),h=g.y+7-(i*11.37f+t*9)%7;
                 m.tri(u,h,v,u+.016f,h,v+.016f,u+.077f,h+.38f,v,0x86a2bb);

@@ -7,7 +7,7 @@ import static com.cbferz.mushokutensei.Progress.*;
 final class Ledger {
     static void write(Game g,Map<String,Object> m){
         Journey j=g.j;
-        m.put("area",j.area);
+        m.put("area",j.area);Chronicle.write(g,m);
         m.put("tournament",g.duel.level);m.put("trophies",g.duel.wins);
         m.put("blade",g.blade.rank);m.put("focus",g.blade.focus);
         m.put("j.depth",j.depth);
@@ -64,7 +64,7 @@ final class Ledger {
     }
     static void read(Game g,Map<String,?> m){
         Journey j=g.j;
-        int area=(int)num(m,"area",0,0,9);
+        int area=(int)num(m,"area",0,0,Reign.SEA);
         g.duel.level=(int)num(m,"tournament",0,0,3);g.duel.wins=amount(m,"trophies",0);
         g.blade.rank=(int)num(m,"blade",0,0,4);g.blade.focus=num(m,"focus",0,0,100);
         j.depth=(int)num(m,"j.depth",j.depth,1,3);
@@ -89,7 +89,7 @@ final class Ledger {
         j.staff=(int)num(m,"j.staff",j.staff,0,99999);
         j.ore=(int)num(m,"j.ore",j.ore,0,1);
         j.transport=(int)num(m,"j.transport",j.transport,0,3);
-        j.view=(int)num(m,"j.view",j.view,0,8);
+        j.view=(int)num(m,"j.view",j.view,0,13);
         j.quest=(int)num(m,"j.quest",j.quest,0,1);
         j.questBase=(int)num(m,"j.questBase",j.questBase,0,999999);
         j.kills=(int)num(m,"j.kills",j.kills,0,999999);
@@ -112,7 +112,7 @@ final class Ledger {
         j.language=flag(m,"j.language",j.language);
         j.cargo=flag(m,"j.cargo",j.cargo);
         if(j.partner<6){j.family=false;j.partner=-1;}
-        if(j.view==Journey.HALL)j.view=0;
+        if(j.view==Journey.HALL||j.view==9)j.view=0;
         j.forge.slot=(int)num(m,"runeSlot",-1,-1,3);
         for(int i=0;i<Forge.LIMIT.length;i++)j.forge.v[i]=(int)num(m,"rune"+i,j.forge.v[i],0,Forge.LIMIT[i]-1);
         j.forge.build();
@@ -122,11 +122,12 @@ final class Ledger {
             float a=num(m,"homeX"+p.id,p.homeX,-50,50),b=num(m,"homeZ"+p.id,p.homeZ,-50,50);
             if(!g.world.blocked(a,b,.4f)){p.x=p.homeX=a;p.z=p.homeZ=b;}
         }
+        Chronicle.read(g,m);
         if(area!=0){
             float yaw=g.yaw,pitch=g.pitch,alt=j.altitude;
             boolean first=j.first,flight=j.flight,started=g.started;int mount=j.transport;
-            g.x=j.returnX;g.z=j.returnZ;j.go(area);
-            j.flight=flight&&area!=Journey.DUEL&&area!=Journey.HALL&&area!=Journey.RUINS;j.altitude=alt;j.first=first;j.transport=mount;
+            g.x=j.returnX;g.z=j.returnZ;j.go(area);Chronicle.resume(g,m);
+            j.flight=flight&&(!g.realm.here()||g.realm.city())&&area!=Journey.DUEL&&area!=Journey.HALL&&area!=Journey.RUINS;j.altitude=alt;j.first=first;j.transport=mount;
             float a=num(m,"x",g.x,-54,54),b=num(m,"z",g.z,-54,54);
             if(!j.solid(a,b,.32f)){g.x=a;g.z=b;}
             for(int i=0;i<g.foxes.length;i++){

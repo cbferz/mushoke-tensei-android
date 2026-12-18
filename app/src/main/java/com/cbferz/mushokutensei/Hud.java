@@ -72,6 +72,7 @@ abstract class Hud {
     void draw(Game g,float width){
         w=width;mid=w/2;count=0;
         switch(g.screen){
+            case CROWNS:Crowns.draw(this,g);break;
             case ATLAS:Atlas.draw(this,g);break;
             case SUCCESSION:case LOAD:
                 boolean heir=g.screen==SUCCESSION;
@@ -96,7 +97,7 @@ abstract class Hud {
             case SETTINGS:
                 panel("Настройки",720,514);
                 option("Звуки долины",g.sound?"Вкл":"Выкл",AUDIO,287);
-                option("Детализация мира",g.detail?"Высокие":"Низкие",QUALITY,382);
+                option("Детализация мира",g.ultra?"Ультра":g.detail?"Высокие":"Низкие",QUALITY,382);
                 option("Частота кадров",g.fast?"60 кадров/с":"30 кадров/с",FPS,477);break;
             case HELP:
                 panel("Управление",900,606);
@@ -110,9 +111,9 @@ abstract class Hud {
                 break;
         }
         if(g.hintTime>0){
-            float len=measure(g.hint,22)+60;
+            float len=Math.min(w-32,measure(g.hint,22)+60);
             float cy=g.screen==PLAY?267:648;
-            rect(mid-len/2,cy-27,len,55,18,DARK);center(g.hint,mid,cy,22,GOLD);
+            rect(mid-len/2,cy-27,len,55,18,DARK);Crowns.fit(this,g.hint,mid,cy,len-36,22,GOLD);
         }
     }
     void option(String what,String current,int id,float y){
@@ -126,13 +127,14 @@ abstract class Hud {
         for(int s:Actors.SIDES){line(x+s*37,119,x+s*128,119,1,HALO);diamond(x+s*133,119,4,GOLD);}
         line(x,67,x,99,2,GOLD);line(x,138,x,167,2,GOLD);
         label("Долина Эфира",x,222,65,PAPER,1,true);
-        center("С  Т  А  Л  Ь      И      П  Л  А  М  Я",x,282,18,GOLD);
+        center("Ч Е Т Ы Р Е      К О Р О Н Ы",x,282,18,GOLD);
         btn(START,g.started?"Продолжить":"Войти в долину",x,383,374,true);
         if(g.started)btn(NEW,"Новая игра",x,460,374,false);
         btn(SETTINGS_BTN,"Настройки",x,g.started?537:460,374,false);
         btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
+        btn(Crowns.OPEN,"Четыре короны",w-230,584,369,true);
         btn(Atlas.ARENA,"Турнир в Цитадели",w-230,668,369,false);
-        text("AETHER VALLEY     /     1.4",42,685,16,DIM);
+        text("AETHER VALLEY     /     1.9",42,685,16,DIM);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);
@@ -182,6 +184,7 @@ abstract class Hud {
             }
             center(focus.ritual>0?"Выйди из круга!":focus.wind>0?"Удар! Подними щит":g.j.foe(focus),mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
             bar(mid-96,199,192,focus.hp/focus.maxHp(),RED);
+            if(focus.plate>0)bar(mid-96,211,192,focus.plate/44,SEA);
         }
         Blade sword=g.blade;
         if(sword.lastTime>0){
@@ -191,7 +194,7 @@ abstract class Hud {
         }
         if(!g.j.free()&&!g.j.sandbox){
             rect(38,124,300,42,12,GLASS);
-            text(sword.imbue>0?Grimoire.SCHOOL[sword.school]+"  "+(int)Math.ceil(sword.imbue)+" с":Blade.WEAPONS[g.battle.style]+"  +"+sword.rank,53,144,18,0xff000000|sword.tint());
+            text(sword.imbue>0?Grimoire.SCHOOL[sword.school]+"  "+(int)Math.ceil(sword.imbue)+" с":g.art.weapon==0?Blade.WEAPONS[g.battle.style]+"  +"+sword.rank:g.art.name(),53,144,18,0xff000000|sword.tint());
             bar(206,139,112,sword.focus/100,sword.ready()?SEA:GOLD);
             if(sword.ready())center("Зажми меч",260,144,16,INK);
         }
@@ -207,6 +210,26 @@ abstract class Hud {
         orb(SPRINT,9,154,375,38,g.sprint||g.pace>1.1f?SEA:GOLD,true);
         orb(DRINK,5,302,621,35,RED,g.health<100&&g.potions>0);circle(330,648,17,0,DARK);center(""+g.potions,330,648,17,PAPER);
         Book.toolbar(this,g);
+        if(!g.aim.held&&g.j.area!=Reign.GAOL){
+            rect(38,270,169,54,16,DARK);diamond(64,297,11,GOLD);center("Короны",132,297,20,GOLD);
+            zone(Crowns.OPEN,122,297,84,27);
+        }
+        if(g.art.left>0){
+            orb(Crowns.LEFT_HAND,0,277,373,40,SEA,g.art.cooldown<=0);
+            if(g.art.cooldown>0){circle(277,373,20,0,DARK);center(""+(int)Math.ceil(g.art.cooldown),277,373,18,PAPER);}
+        }
+        if(g.aim.held&&g.aim.manual){
+            Arts a=g.art;
+            for(int i=1;i<a.trailCount;i++)line(a.trailX[i-1],a.trailY[i-1],a.trailX[i],a.trailY[i],a.circle?4:2,a.circle?GOLD:0x9687e2ff);
+        }
+        Reign r=g.realm;
+        String status=g.aim.held&&g.art.circle?"Круг  ×1,6":g.art.timer>0&&g.art.combo>0?"Серия  ×"+(1+g.art.combo):null;
+        if(g.j.area==Reign.SIEGE)status=r.wonSiege?"Победа":(r.gate>0?"Ворота "+(int)Math.ceil(r.gate):"Прорыв")+"  ·  Отряд "+(int)Math.ceil(r.allyHealth)+"  ·  "+Reign.ORDERS[r.order];
+        if(g.j.area==Reign.COLLEGE)status=r.passed?"Зачёт":Reign.CLASSES[r.exam]+"  ·  "+(int)Math.max(0,r.examTime)+" с";
+        if(r.city()&&r.alarm>0)status="Розыск  "+r.alarm+" / 3";
+        if(status!=null&&!g.waypoint&&!g.duel.here()){
+            rect(mid-171,111,342,42,12,GLASS);Crowns.fit(this,status,mid,132,325,18,GOLD);
+        }
         orb(WARD,2,w-271,609,46,SEA,g.wardCd<=0&&g.mana>=25);
         if(g.wardCd>0){circle(w-241,579,19,0,DARK);center(""+(int)Math.ceil(g.wardCd),w-241,579,19,SEA);}
         orb(JUMP,3,w-77,411,43,PAPER,true);

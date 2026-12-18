@@ -54,6 +54,12 @@ final class Controls {
             g=Progress.decode(g.j.before);g.show(action==HOME?TITLE:PLAY);g.dirty=true;
             release(g);ui.count=0;return g;
         }
+        if(g.screen==CROWNS){Crowns.action(g,action);ui.count=0;release(g);return g;}
+        if(action==Crowns.OPEN){
+            if(!g.started){g.j.go(Reign.CITY);g.started=true;}
+            g.realm.menu(0);ui.count=0;release(g);return g;
+        }
+        if(action==Crowns.LEFT_HAND){g.art.offhand();return g;}
         if(g.screen==ATLAS){
             Atlas.action(g,action);ui.count=0;release(g);return g;
         }
@@ -90,19 +96,19 @@ final class Controls {
             case START:g.show(PLAY);g.dirty=true;break;
             case PAUSE_GAME:g.show(PAUSE);break;
             case BACK:g.back();break;
-            case Atlas.OPEN:Atlas.open(g,0);break;
+            case Atlas.OPEN:if(g.j.area==Reign.GAOL)g.note("Ключ у западной стены");else Atlas.open(g,0);break;
             case Atlas.USE:g.j.use();break;
-            case OPEN_MAP:if(g.j.area!=0)Atlas.open(g,0);else g.show(MAP);break;
+            case OPEN_MAP:if(g.j.area==Reign.GAOL)g.note("Ключ у западной стены");else if(g.realm.here())g.realm.menu(g.j.area==Reign.CRYPT?4:0);else if(g.j.area!=0)Atlas.open(g,0);else g.show(MAP);break;
             case OPEN_BAG:g.show(BAG);break;
             case SETTINGS_BTN:g.show(SETTINGS);break;
             case HELP_BTN:g.show(HELP);break;
             case HOME:g.show(TITLE);break;
             case NEW:g.show(RESET);break;
             case CONFIRM:
-                Game fresh=new Game();fresh.detail=g.detail;fresh.fast=g.fast;fresh.sound=g.sound;
+                Game fresh=new Game();fresh.detail=g.detail;fresh.ultra=g.ultra;fresh.fast=g.fast;fresh.sound=g.sound;
                 g=fresh;g.show(PLAY);g.dirty=true;break;
             case AUDIO:g.sound=!g.sound;g.dirty=true;break;
-            case QUALITY:g.detail=!g.detail;g.dirty=true;break;
+            case QUALITY:if(!g.detail)g.detail=true;else if(!g.ultra)g.ultra=true;else g.detail=g.ultra=false;g.dirty=true;break;
             case FPS:g.fast=!g.fast;g.dirty=true;break;
             case MAP_MARK:
                 float a=(x-ui.mapX)/ui.mapK,mz=(y-ui.mapY)/ui.mapK;

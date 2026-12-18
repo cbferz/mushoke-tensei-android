@@ -138,14 +138,14 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         if(obj.getInt("schema")!=4||!obj.getBoolean("active"))throw new IOException("Invalid save");
         Map<String,Object> fields=Progress.encode(new Game());
         for(String k:fields.keySet()){
-            if(!obj.has(k)&&(k.equals("tournament")||k.equals("trophies")||k.equals("blade")||k.equals("focus")))continue;
+            if(!obj.has(k)&&(k.startsWith("c.")||k.equals("tournament")||k.equals("trophies")||k.equals("blade")||k.equals("focus")))continue;
             Object value=obj.get(k);
             if(fields.get(k) instanceof Boolean?!(value instanceof Boolean):!(value instanceof Number))
                 throw new IOException("Bad field");
             fields.put(k,value);
         }
         fields.put("taken",obj.getLong("taken"));
-        for(int i=0;i<5;i++)if(obj.has("expHp"+i))fields.put("expHp"+i,obj.getDouble("expHp"+i));
+        for(int i=0;i<8;i++)if(obj.has("expHp"+i))fields.put("expHp"+i,obj.getDouble("expHp"+i));
         return Progress.decode(fields);
     }
     @Override protected void onActivityResult(int code,int result,Intent data){

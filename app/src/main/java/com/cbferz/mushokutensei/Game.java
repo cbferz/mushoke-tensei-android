@@ -5,7 +5,7 @@ import static com.cbferz.mushokutensei.Valley.*;
 
 /** Fixed-step simulation. Mutations from the activity and GL thread use the same lock. */
 final class Game {
-    enum Screen { TITLE, PLAY, PAUSE, BAG, MAP, DIALOG, SETTINGS, HELP, RESET, BOOK, ATLAS, SUCCESSION, LOAD }
+    enum Screen { TITLE, PLAY, PAUSE, BAG, MAP, DIALOG, SETTINGS, HELP, RESET, BOOK, ATLAS, SUCCESSION, LOAD, CROWNS }
     static final int CAST=1, WARD=2, JUMP=3, TAKE=4, DRINK=5, BREW=6, UPGRADE=7, BUY=8, SELL=9, REST=10, ROLL=11, MELEE=12;
     static final String[] WEATHER={"Ясно","Туман","Дождь","Облачно"};
     static final float STEP=1/60f;
@@ -13,9 +13,12 @@ final class Game {
     final Blade blade=new Blade(this);
     final Duel duel=new Duel(this);
     final Journey j=new Journey(this);
+    final Reign realm=new Reign(this);
+    final Arts art=new Arts(this);
     final Aim aim=new Aim(this);
     final Battle battle=new Battle(this);
     Screen screen=Screen.TITLE, origin=Screen.TITLE;
+    boolean ultra;
     boolean started,sprint,autoRun,sound=true,detail=true,fast,dirty,waypoint;
     float x,z=13,y,dy,yaw,pitch=.17f,zoom=5.1f,facing=PI,stickX,stickY;
     float day=9.6f,time,skyTime,weatherTimer=95,health=100,mana=100,ward,wardCd,castCd,cast,hit,landed,reach,pace,stride;
@@ -38,7 +41,7 @@ final class Game {
     static final class Fox {
         final float homeX,homeZ;
         float x,z,angle,hp=70,wait,wind,hurt,speed,wet,freeze,slow,burn,kx,kz;
-        int species,extra;float lift;boolean linked;float ritual,aimX,aimY,aimZ;
+        int species,extra;float lift,plate;boolean linked;float ritual,aimX,aimY,aimZ;
         void resetStatus(){ritual=wet=freeze=slow=burn=kx=kz=0;}
         float maxHp(){return 70+species*24+extra;}
         Fox(float[] p){x=homeX=p[0];z=homeZ=p[1];}
@@ -157,11 +160,12 @@ final class Game {
         float dt=STEP;time+=dt;day=(day+dt/30)%24;weatherTimer-=dt;
         if(weatherTimer<=0){weather=(weather+1)%WEATHER.length;weatherTimer=weather==2?50:90;}
         ward-=dt;wardCd-=dt;castCd-=dt;hit-=dt;cast-=dt;reach-=dt;landed-=dt;
-        blade.tick(dt);duel.follow(dt);duel.impact-=dt;duel.fall-=dt;j.tick(dt);aim.tick(dt);battle.tick(dt);
+        blade.tick(dt);duel.follow(dt);duel.impact-=dt;duel.fall-=dt;j.tick(dt);aim.tick(dt);battle.tick(dt);realm.tick(dt);art.tick(dt);
         mana=Math.min(capacity(),mana+dt*(battle.surge>0?13:5)*(1+(capacity()-100)*.005f));
         boolean running=sprint||autoRun;
         float speed=j.speed()*(running?6:3.3f)*(battle.haste>0?1.52f:1)*(battle.chill>0?.48f:1);
         if(battle.roll>0)speed=0;else if(blade.held)speed*=.54f;
+        if(realm.wet(x,z)&&realm.freeze<=0&&y<.1f)speed*=.55f;
         float vx=stickX*cos(yaw)+stickY*sin(yaw),vz=stickX*sin(yaw)-stickY*cos(yaw);
         float xStart=x,zStart=z;float nx=x+vx*speed*dt,nz=z+vz*speed*dt;
         if(!blocked(nx,z,.32f))x=nx;
@@ -212,6 +216,8 @@ final class Game {
             }
             float d=len(f.x-x,f.z-z);
             if(d>28||enemyDt==0||f.freeze>0){f.speed=0;continue;}
+            if(j.area==Reign.COLLEGE&&(realm.exam!=3||realm.passed))continue;
+            if(j.area==Reign.SIEGE&&realm.wonSiege)continue;
             if(duel.here()){duel.update(f,d,enemyDt);continue;}
             boolean angry=d<10||f.hp<f.maxHp();
             float tx=angry?x:f.homeX+sin(time*.43+f.homeZ)*2,tz=angry?z:f.homeZ+cos(time*.43+f.homeZ)*2;
@@ -225,7 +231,7 @@ final class Game {
                 f.wind-=enemyDt;
                 if(f.wind<=0){
                     f.wait=1.25f;
-                    if(d<2.35f&&y-floor(x,z)<.85f&&hit<=0){
+                    if(d<2.35f&&battle.clear(f.x,f.z,x,z)&&y-floor(x,z)<.85f&&hit<=0){
                         battle.incoming(f);
                     }
                 }
@@ -240,6 +246,7 @@ final class Game {
         if(health<=0){
             aim.cancel();blade.travel();battle.poison=battle.scorch=battle.chill=0;battle.roll=0;
             if(battle.revive>0){battle.revive=0;health=80;ward=4;note("Второе сердце");return;}
+            if(j.area==Reign.GAOL)realm.escape=true;
             if(j.area!=0)j.go(0);
             x=0;z=13;y=floor(x,z);dy=0;health=100;mana=capacity();ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
     }

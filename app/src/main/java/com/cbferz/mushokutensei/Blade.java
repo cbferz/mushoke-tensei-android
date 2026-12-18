@@ -62,6 +62,7 @@ final class Blade {
         if(imbue<=0&&g.mana>=12){g.spend(12);infuse(b.current().school,7);}
         if(ultimate){focus=0;shock=.82f;infuse(b.current().school,12);kind=SPIN;g.note("Звёздный раскол");}
         b.stamina-=cost;move=kind;charge=q;
+        g.art.move(kind+1);
         float a=PI-g.yaw;
         Fox target=b.nearest(g.x,g.z,kind==THRUST?7:4,true);
         if(target!=null)a=(float)Math.atan2(target.x-g.x,target.z-g.z);
@@ -86,7 +87,7 @@ final class Blade {
             if(f.hp>0){b.push(f,g.x,g.z,ultimate?21:7);b.interrupt(f,ultimate?1.5f:.42f);}
         }
     }
-    float attack(){return (16+g.level()*2+g.power*3+rank*3)*(g.battle.bless>0?1.85f:1);}
+    float attack(){return g.art.strength()*(16+g.level()*2+g.power*3+rank*3)*(g.battle.bless>0?1.85f:1);}
     void hit(Fox f,float amount,boolean heavy){
         Battle b=g.battle;
         if(riposte>0){amount*=2.15f;riposte=0;g.note("Ответный удар");}
@@ -108,7 +109,7 @@ final class Blade {
             }
         }
         if(shock<=0)focus=Math.min(100,focus+(heavy?18:12));
-        b.damage(f,amount,tint());shake=heavy?.21f:.085f;
+        g.art.melee=true;b.damage(f,g.art.hit(f,amount,heavy),tint());g.art.melee=false;shake=heavy?.21f:.085f;
         g.sfx=heavy?10:8;
     }
     boolean defend(Fox f){
@@ -120,7 +121,7 @@ final class Blade {
         if(!held)return false;
         if(hold<=.24f&&b.stamina>=8){
             b.stamina=Math.min(100,b.stamina+18);focus=Math.min(100,focus+38);riposte=1.6f;
-            b.interrupt(f,1.15f);g.j.slow=.83f;g.sfx=9;shake=.12f;
+            g.art.intercept(f);b.interrupt(f,1.15f);g.j.slow=.83f;g.sfx=9;shake=.12f;
             g.burst(g.x,g.y+1,g.z,0xffe4a4);g.note("Парирование  ·  Отпусти меч");return true;
         }
         if(b.stamina>=15){

@@ -128,7 +128,7 @@ final class Battle {
         float pitch=freeAim?aim.elevation:0;
         if(freeAim){tx=aim.x;tz=aim.z;}
         float duration=s.seconds*(1+.75f*charge);
-        float p=s.strength*(1+rank(s.school)*.08f)*amp;
+        float p=s.strength*(1+rank(s.school)*.08f)*amp*(g.art.circle?1.6f:1)*(g.art.drain>0?1.5f:1)*(g.realm.academy>=4?1.18f:1);
         if(s.form==Form.SHOT||s.form==Form.SPRAY||s.form==Form.BURST){
             int count=s.form==Form.SPRAY?(int)s.radius:1,free=0;
             for(Bolt b:g.bolts)if(b.life<=0)free++;
@@ -224,7 +224,7 @@ final class Battle {
             case EYE:if(s.id==83)stop=duration;else eye=duration;break;
             default:break;
         }
-        combine(s,tx,tz,a);
+        combine(s,tx,tz,a);g.art.cast(s,charge,tx,tz);
         if(s.school>=CURE&&s.school!=HOLY)g.burst(g.x,g.y+.35f,g.z,s.color);
     }
     void heal(float amount){g.health=Math.min(100,g.health+amount);}
@@ -254,14 +254,16 @@ final class Battle {
         f.kx=(f.x-x)/d*force;f.kz=(f.z-z)/d*force;
     }
     void damage(Fox f,float amount,int color){
-        if(f.hp<=0)return;
+        if(f.hp<=0||g.j.area==Reign.SIEGE&&f==g.foxes[0]&&g.realm.gate>0)return;
         if(amount>4){
             g.blade.lastTime=.69f;g.blade.lastDamage=Math.round(amount);g.blade.lastColor=color;
         }
         f.hp-=amount;f.hurt=.21f;
         if(amount>4)g.burst(f.x,g.floor(f.x,f.z)+.65f,f.z,color);
         if(f.hp<=0){
-            f.wait=90;f.wind=0;f.resetStatus();g.gold+=9;g.gems++;
+            f.wait=90;f.wind=0;f.resetStatus();
+            if(g.j.area==Reign.COLLEGE){g.realm.killed(f);return;}
+            g.gold+=9;g.gems++;
             g.note(g.j.foe(f)+"  ·  +9 монет   +1 кристалл");g.reward(f.species==3?62:38);g.j.kill(f);
         }
     }
@@ -276,7 +278,8 @@ final class Battle {
     }
     void impact(Fox f,Spell s,float p){
         if(f.hp<=0)return;
-        boolean wet=f.wet>0||g.weather==2;
+        if(g.j.area==Reign.CRYPT&&g.realm.monster==2&&f==g.foxes[0]&&p<1.6f){f.hp=Math.min(f.maxHp(),f.hp+8);return;}
+        boolean wet=f.wet>0||g.weather==2||g.realm.storm>0||g.realm.wet(f.x,f.z)&&g.realm.freeze<=0;
         if(s.school==FIRE||s.id==72||s.id==73||s.id==76){
             if(wet){p*=1.24f;f.wet=0;interrupt(f,.52f);}
             f.burn=Math.max(f.burn,Math.min(5,s.seconds));
@@ -334,6 +337,8 @@ final class Battle {
             }
             if(contact!=null||b.life<=0||blocked){
                 b.life=0;
+                g.realm.terrain(b.spell.school,b.x,b.z,b.charge);
+                if(contact!=null&&g.j.area==Reign.COLLEGE&&g.realm.exam==0&&b.charge>=.45f)g.realm.pass();
                 if(b.spell.form==Form.BURST||b.spell.school==EARTH&&b.charge>.35f){
                     if(b.y<g.floor(b.x,b.z)+1.5f||blocked)g.j.crater(b.x,b.z,1.8f+3*b.charge+b.size*4);
                 }
@@ -365,9 +370,15 @@ final class Battle {
         g.aim.cancel();stamina-=cost;chain=combo>0?(chain+1)%3:0;combo=1.1f;
         slash=.39f;slashCd=style==0?.36f:style==1?.66f:.73f;
         g.facing=PI-g.yaw;g.sfx=8;
-        Fox target=nearest(g.x,g.z,style==2?12:3.3f,true);
+        g.art.move(0);slashCd*=Arts.SPEED[g.art.weapon];
+        Fox target=nearest(g.x,g.z,g.art.weapon==6?24:style==2?12:g.art.reach()+.36f,true);
         if(target!=null)g.facing=(float)Math.atan2(target.x-g.x,target.z-g.z);
         float atk=g.blade.attack();
+        if(g.art.weapon==6){
+            if(target!=null){ray(g.x,g.y+1,g.z,target.x,g.centre(target),target.z,0xffe6aa);g.blade.hit(target,atk,false);}
+            else ray(g.x,g.y+1,g.z,g.x+sin(g.facing)*24,g.y+1,g.z+cos(g.facing)*24,0xffe6aa);
+            return;
+        }
         if(style==1)parry=.48f;
         if(style==2){
             thrown=.52f;
@@ -376,7 +387,7 @@ final class Battle {
         }
         for(Fox f:g.foxes)if(f.hp>0){
             float dx=f.x-g.x,dz=f.z-g.z;
-            if(len(dx,dz)>2.94f||dx*sin(g.facing)+dz*cos(g.facing)<0||!clear(g.x,g.z,f.x,f.z))continue;
+            if(Math.abs(g.centre(f)-g.y-1)>2.6f||len(dx,dz)>g.art.reach()||dx*sin(g.facing)+dz*cos(g.facing)<0||!clear(g.x,g.z,f.x,f.z))continue;
             g.blade.hit(f,atk*(style==1?.7f:chain==2?2:1),false);
             if(style==0&&chain==2){push(f,g.x,g.z,8);interrupt(f,.46f);}
         }
@@ -408,7 +419,7 @@ final class Battle {
             if(parry>0||reflect>0){damage(f,parry>0?48:32,0x91f5ff);push(f,g.x,g.z,12);}
             g.burst(g.x,g.y+.8f,g.z,0x78edff);g.sfx=2;return;
         }
-        g.health-=(f.species==3?23:15)*(armor>0?.5f:1);g.hit=.58f;g.sfx=4;g.dirty=true;
+        g.health-=(f.species==3?23:15)*(armor>0?.5f:1)*(1-g.art.gear*.07f);g.hit=.58f;g.sfx=4;g.dirty=true;
         if(immune<=0){
             if(f.species==1)poison=7;
             if(f.species==2)chill=4;

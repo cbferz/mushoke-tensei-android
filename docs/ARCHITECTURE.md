@@ -18,3 +18,10 @@ The Android entry point uses a GLSurfaceView with an ES 3 context. The frame cal
 - Blade owns the guard, elemental edge, focus and sword gesture. Duel advances the telegraphed attack for area 9. Journey handles travel and retains the valley enemy array. Sanctum builds the arena and articulated knights.
 - The optional schema 4 fields tournament, trophies, blade and focus default to zero on a 1.3 import. Temporary guard, stance and elemental buffs are cleared on travel.
 - Render binds the hero atlas, shadow map, two texture arrays (paired colour and normal layers at 512 and 256), sky panorama and two scene attachments to units 0–6. On high detail the world pass writes emissive intensity to alpha, then finish.frag uses depth and colour for contact shadows, glow and contrast. Low detail renders directly.
+
+## Version 1.9
+
+- Reign handles areas 10–18, territory ownership and the academy. CrownScene builds the world mesh and Crowns provides the touch interface. Arts handles equipment, gesture recognition and the off-hand cooldown.
+- Vault generates reciprocal edges using a seeded depth-first traversal. A breadth-first search locates the farthest chamber. Collision, geometry and the plan use one wall array.
+- Chronicle extends schema 4 with optional c.* fields. Load ownership and seed before spawning, then restore gate, character positions, armour and party formation before validating player coordinates. The Android importer uses the default field set plus up to eight expedition health values. A portal and active combat buffs expire on travel.
+- CampaignChecks runs through scripts/check.sh and the Gradle JUnit suite. It validates 200 layouts, equipment, exams, territory capture, travel, save compatibility and touch actions.

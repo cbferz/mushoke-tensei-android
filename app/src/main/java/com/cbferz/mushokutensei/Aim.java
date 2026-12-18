@@ -44,17 +44,18 @@ final class Aim {
         target=-1;held=true;time=0;manual=false;hit=null;
         fromX=lastX=u;fromY=lastY=v;edgeX=edgeY=0;
         elevation=clamp(.17f-g.pitch,-1.45f,1.45f)-.036f;
-        reticleX=reticleY=0;
+        reticleX=reticleY=0;g.art.down();
     }
-    void cancel(){held=manual=false;time=edgeX=edgeY=0;hit=null;}
+    void cancel(){g.art.circle=false;held=manual=false;time=edgeX=edgeY=0;hit=null;}
     void release(){
+        if(held&&g.art.circle){g.yaw=g.art.startYaw;elevation=g.art.startElevation;manual=false;time=0;}
         if(held&&g.screen==Game.Screen.PLAY)g.battle.cast(1+1.5f*charge());
         cancel();
     }
     static float edge(float x){return Math.copySign(sat((Math.abs(x)-55)/47),x);}
     void steer(float u,float v){
         if(!held||!manual&&len(u-fromX,v-fromY)<8)return;
-        manual=true;
+        g.art.trace(u,v);manual=true;
         g.yaw=(g.yaw+(u-lastX)*.006f)%TAU;
         elevation=clamp(elevation+(lastY-v)*.005f,-PI/2,PI/2);
         // Keep turning at the edge even on a narrow phone. Return to the centre to stop.
@@ -104,7 +105,7 @@ final class Aim {
     }
     void project(float[] vp){
         float w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
-        if(w<=.01f){reticleX=reticleY=0;return;}
+        if(w<=.01f){reticleX=reticleY=0;g.art.down();return;}
         reticleX=clamp((vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w,-.89f,.89f);
         reticleY=clamp(-(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w,-.83f,.83f);
     }
