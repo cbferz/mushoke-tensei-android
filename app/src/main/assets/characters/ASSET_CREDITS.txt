@@ -8,3 +8,19 @@ https://creativecommons.org/licenses/by/4.0/
 The project owner supplied this GLB in the repository. The binary and embedded
 atlas are unmodified. At runtime the game remaps joints, scales the mesh,
 animates the skeleton and applies custom lighting. No endorsement is implied.
+
+Valley residents and guards, faces.bin
+The head is extracted and simplified into two meshes from MakeHuman hm08
+base.obj (MakeHuman community, Data Collection AB, Joel Palmius and Jonas Hauquier).
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
+Source blob d26635e9326e3cca30778fd7b9c00062b03cce09
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Valley wildlife, wild.bin
+Fox model by PixelMannen (2014, CC0 1.0). Rigging and animation by tomkranis
+(2014, CC BY 4.0). glTF conversion by @AsoboStudio and @scurest (2017, CC BY 4.0).
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox
+https://creativecommons.org/licenses/by/4.0/
+Source blob 1ef5c0d05658caea339680fe581aa2c8302b3365
+Adapted with resampled vertex clips, quantized positions, a reduced palette,
+elemental variations, adjusted scale, axes and procedural effects.

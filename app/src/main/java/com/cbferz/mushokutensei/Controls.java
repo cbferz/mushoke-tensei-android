@@ -6,10 +6,15 @@ import static com.cbferz.mushokutensei.Math3.*;
 
 /** Each contact owns a role until release. A button can never steal a camera drag. */
 final class Controls {
-    private int stick=-1,run=-1,look=-1,pinch=-1,magic=-1,sword=-1;
+    private int stick=-1,run=-1,look=-1,pinch=-1,magic=-1,sword=-1,strip=-1;
+    private float stripStart,stripMid,stripSpace;
     private float oldX,oldY,span;
-    void release(Game g){stick=run=look=pinch=magic=sword=-1;g.blade.cancel();g.aim.cancel();g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
+    void release(Game g){stick=run=look=pinch=magic=sword=strip=-1;g.blade.cancel();g.aim.cancel();g.sprint=g.autoRun=false;g.stickX=g.stickY=0;}
     void up(Game g,int id){
+        if(id==strip){
+            strip=-1;
+            if(g.screen==PLAY&&g.time-stripStart>.5f&&!g.aim.held&&!g.blade.held){release(g);g.battle.open();}
+        }
         if(id==sword){sword=-1;g.blade.release();}
         if(id==magic){magic=-1;g.aim.release();}
         if(id==run){run=-1;g.sprint=false;}
@@ -23,6 +28,10 @@ final class Controls {
         g.autoRun=d>=95;g.stickX=a*v;g.stickY=b*v;
     }
     void move(Game g,int id,float x,float y){
+        if(id==strip&&g.screen==PLAY&&y>544){
+            int slot=(int)clamp((float)Math.floor((x-stripMid)/stripSpace+2),0,3);
+            if(slot!=g.battle.active){g.battle.switchSlot(slot);stripStart=g.time;}
+        }
         if(id==sword)g.blade.steer(x,y);
         if(id==magic)g.aim.steer(x,y);
         if(id==stick)axis(g,x,y);
@@ -82,7 +91,11 @@ final class Controls {
             else if(action==BACK)g.back();
             ui.count=0;return g;
         }
-        if(action>=Book.QUICK&&action<Book.QUICK+4){b.switchSlot(action-Book.QUICK);return g;}
+        if(action>=Book.QUICK&&action<Book.QUICK+4){if(strip<0){
+                strip=id;stripStart=g.time;stripMid=ui.mid;stripSpace=clamp((ui.w-720)/4,88,108);
+                b.switchSlot(action-Book.QUICK);
+            }
+            return g;}
         switch(action){
             case Book.CANCEL:g.aim.cancel();magic=-1;break;
             case Book.OPEN:b.open();break;
@@ -105,8 +118,9 @@ final class Controls {
             case HOME:g.show(TITLE);break;
             case NEW:g.show(RESET);break;
             case CONFIRM:
-                Game fresh=new Game();fresh.detail=g.detail;fresh.ultra=g.ultra;fresh.fast=g.fast;fresh.sound=g.sound;
+                Game fresh=new Game();fresh.detail=g.detail;fresh.ultra=g.ultra;fresh.music=g.music;fresh.fast=g.fast;fresh.sound=g.sound;
                 g=fresh;g.show(PLAY);g.dirty=true;break;
+            case MUSIC:g.music=!g.music;g.dirty=true;break;
             case AUDIO:g.sound=!g.sound;g.dirty=true;break;
             case QUALITY:if(!g.detail)g.detail=true;else if(!g.ultra)g.ultra=true;else g.detail=g.ultra=false;g.dirty=true;break;
             case FPS:g.fast=!g.fast;g.dirty=true;break;

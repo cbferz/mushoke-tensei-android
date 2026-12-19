@@ -10,7 +10,7 @@ abstract class Hud {
     static final int PAPER=0xfffff5db, GOLD=0xffffd499, HALO=0x85e2b875, DARK=0xf8111823,
         GLASS=0xb3131c28, SEA=0xff84e5ef, DIM=0xffbcced2, INK=0xff162331, RED=0xffff8067;
     static final int START=20,PAUSE_GAME=21,OPEN_MAP=22,OPEN_BAG=23,BACK=24,SETTINGS_BTN=25,HELP_BTN=26,
-        HOME=27,NEW=28,CONFIRM=29,AUDIO=30,QUALITY=31,FPS=32,MAP_MARK=33,SPRINT=34,UNMARK=35;
+        HOME=27,NEW=28,CONFIRM=29,AUDIO=30,QUALITY=31,FPS=32,MAP_MARK=33,SPRINT=34,UNMARK=35,MUSIC=403;
     static final int[][] ICONS={
         {0,-18,14,0,0,18,-14,0,0,-18,0,18},
         {-15,6,-3,-9,4,-3,15,-18,10,1,1,5,4,10,-8,17,-16,15,-15,6},
@@ -29,6 +29,16 @@ abstract class Hud {
     float logicalHeight=720;
     float w,mid,mapX,mapY,mapK;
     void art(int i,float x,float y,float width,float height){}
+    void element(int school,float x,float y,float radius){
+        Book.rune(this,school,x,y,radius/16,0xff000000|Grimoire.COLOR[school]);
+    }
+    void arc(float x,float y,float radius,float progress,float thickness,int color){
+        int steps=40;
+        for(int i=0;i<steps*progress;i++){
+            float a=TAU*i/steps,b=TAU*Math.min((i+1f)/steps,progress);
+            line(x+radius*sin(a),y-radius*cos(a),x+radius*sin(b),y-radius*cos(b),thickness,color);
+        }
+    }
     abstract void rect(float x,float y,float width,float height,float radius,int color);
     abstract void line(float x,float y,float a,float b,float stroke,int color);
     abstract void circle(float x,float y,float radius,float stroke,int color);
@@ -95,10 +105,11 @@ abstract class Hud {
                 center("Заменить текущее сохранение?",mid,329,25,PAPER);
                 btn(CONFIRM,"Начать заново",mid-137,434,254,true);btn(BACK,"Отмена",mid+137,434,254,false);break;
             case SETTINGS:
-                panel("Настройки",720,514);
-                option("Звуки долины",g.sound?"Вкл":"Выкл",AUDIO,287);
-                option("Детализация мира",g.ultra?"Ультра":g.detail?"Высокие":"Низкие",QUALITY,382);
-                option("Частота кадров",g.fast?"60 кадров/с":"30 кадров/с",FPS,477);break;
+                panel("Настройки",720,610);
+                option("Эффекты",g.sound?"Вкл":"Выкл",AUDIO,234);
+                option("Музыка",g.music?"Вкл":"Выкл",MUSIC,327);
+                option("Детализация мира",g.ultra?"Ультра":g.detail?"Высокие":"Низкие",QUALITY,420);
+                option("Частота кадров",g.fast?"60 кадров/с":"30 кадров/с",FPS,513);break;
             case HELP:
                 panel("Управление",900,606);
                 String[] a={"Движение","Обзор","Атлас","Заклинания","Магия","Меч","Жест мечом","Защита","Сила клинка"};
@@ -134,7 +145,7 @@ abstract class Hud {
         btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
         btn(Crowns.OPEN,"Четыре короны",w-230,584,369,true);
         btn(Atlas.ARENA,"Турнир в Цитадели",w-230,668,369,false);
-        text("AETHER VALLEY     /     1.9",42,685,16,DIM);
+        text("AETHER VALLEY     /     1.9.1",42,685,16,DIM);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);

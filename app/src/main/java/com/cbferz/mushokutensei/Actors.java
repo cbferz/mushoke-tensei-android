@@ -13,6 +13,7 @@ final class Actors {
     static final int SKIN=0xffc18c,CREAM=0xffefcf,INK=0x302635,TEAL=0x48fff2;
     static final int[] SIDES={-1,1};
     static void villager(Mesh m,Site p,float t,boolean close){
+        if(m.cast!=null){m.cast.person(m,p,t,close);return;}
         int i=p.id,coat=COAT[i],hair=HAIR[i];
         float step=sin(p.phase)*p.walk;
         float greet=sat(p.gesture*3),idle=.5f+.5f*sin(t*1.72f+i*8);
@@ -127,6 +128,7 @@ final class Actors {
         m.reset();
     }
     static void fox(Mesh m,Game.Fox f,float t){
+        if(m.cast!=null){m.cast.beast(m,f,t);return;}
         int fur=f.hurt>0?0xff7851:f.freeze>0?0x77c8ea:Battle.FUR[f.species];
         if(f.freeze>0)t=0;
         float a=sin(t*9)*Math.min(1,f.speed),b=.045f*sin(t*4)+.04f*Math.abs(a);
@@ -241,6 +243,7 @@ final class Actors {
                 m.oval(u,g.y+.77f+.47f*sin(a*2+t),v,.046f,.153f,.049f,4,TEAL);
             }
         }
+        if(g.detail)g.fx.particles(m);
         Effects.draw(m,g);
         if(g.weather==2&&g.j.area!=Journey.DEEP&&g.j.area!=Journey.HALL&&g.j.area!=Journey.RUINS&&g.j.area!=Reign.CRYPT&&g.j.area!=Reign.GAOL){
             for(int i=0;i<265;i++){

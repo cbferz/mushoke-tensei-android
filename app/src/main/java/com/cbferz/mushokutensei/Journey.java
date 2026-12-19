@@ -133,6 +133,7 @@ final class Journey {
         if(solid(g.x,g.z,.32f)){g.x=0;g.z=id==HALL?4:13;}
         g.y=floor(g.x,g.z)+altitude;g.yaw=g.dy=g.pace=0;g.facing=PI;g.pitch=id==SKY||id==SONG?.06f:.16f;
         g.waypoint=false;g.talking=null;g.cast=g.castCd=0;tide=flow=ice=0;g.ward=id==DUEL?0:3;
+        g.fx.clear();
         for(Bolt b:g.bolts)b.life=0;
         for(Spark p:g.sparks)p.life=0;
         Battle b=g.battle;for(Battle.Zone q:b.zones)q.life=0;

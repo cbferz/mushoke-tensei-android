@@ -6,15 +6,40 @@ val releaseStore = file("release.keystore")
 val credentials = listOf("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").map { System.getenv(it) }
 val canSign = releaseStore.exists() && credentials.all { !it.isNullOrBlank() }
 
+// Full builds bake the score and detailed elemental masks. The small debug
+// variant uses the same effects at quarter resolution for fast iteration.
+val fullPack = providers.gradleProperty("standalone").isPresent
+val pack = layout.buildDirectory.dir("generated/valley/" + if (fullPack) "full" else "lite")
+val bakePack by tasks.registering {
+    val score = rootProject.file("scripts/Score.java")
+    val flare = rootProject.file("scripts/Flare.java")
+    inputs.files(score,flare)
+    inputs.property("full",fullPack)
+    outputs.dir(pack)
+    doLast {
+        val dst=pack.get().asFile
+        dst.mkdirs()
+        val javaBin = File(System.getProperty("java.home"),"bin/java")
+        fun renderAssets(source: File, vararg args: String) {
+            val p = ProcessBuilder(listOf(javaBin.absolutePath,"-Xmx360m",source.absolutePath,dst.absolutePath)+args.toList())
+                .inheritIO().start()
+            check(p.waitFor()==0) { "Unable to bake " + source.name }
+        }
+        renderAssets(flare, if(fullPack) "256" else "64")
+        if(fullPack) renderAssets(score)
+    }
+}
 android {
+    sourceSets.getByName("main").assets.srcDir(pack)
+    androidResources { noCompress += listOf("wav", "flare") }
     namespace = "com.cbferz.mushokutensei"
     compileSdk = 35
     defaultConfig {
         applicationId = "com.cbferz.mushokutensei"
         minSdk = 24
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.9.0"
+        versionCode = 20
+        versionName = "1.9.1"
     }
     signingConfigs {
         if (canSign) create("release") {
@@ -26,7 +51,7 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = if (providers.gradleProperty("standalone").isPresent) ".steel.crowns" else ".debug"
+            applicationIdSuffix = if (providers.gradleProperty("standalone").isPresent) ".steel.corona" else ".debug"
             versionNameSuffix = "-debug"
         }
         getByName("release") {
@@ -51,6 +76,6 @@ val checkAvatar by tasks.registering {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(checkAvatar) }
+tasks.named("preBuild") { dependsOn(checkAvatar,bakePack) }
 
 dependencies { testImplementation("junit:junit:4.13.2") }

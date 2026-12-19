@@ -278,6 +278,49 @@ public final class Checks {
         expect(h.aim.broken==7&&h.aim.reset>0,"range progress");
         ticks(h,3700);expect(h.aim.broken==0&&h.gems==1,"range reset");
     }
+    static void radiance() throws java.io.IOException {
+        for(int w:new int[]{1120,1280,1600}){
+            Game g=play();Controls c=new Controls();Layout ui=new Layout();ui.draw(g,w);
+            float gap=Math.min(108,(w-720)/4f);
+            c.down(g,ui,5,w/2f-gap*1.5f,632);
+            for(int i=1;i<=3;i++){
+                c.move(g,5,w/2f+(i-1.5f)*gap,654);
+                expect(g.battle.active==i,"drag spell slot");
+            }
+            c.up(g,5);expect(g.screen==PLAY&&g.mana==100,"slide selects without casting");
+            c.down(g,ui,2,154,488);c.down(g,ui,7,w/2f+gap*1.5f,632);
+            ticks(g,36);c.up(g,7);
+            expect(g.screen==BOOK&&g.stickY==0&&g.battle.cursor==g.battle.slots[3],"hold opens selected page");
+            c.release(g);g.show(PLAY);ui.draw(g,w);
+            g.health=55;c.down(g,ui,2,302,621);c.up(g,2);
+            expect(g.potions==2,"potion beside panel");
+            c.down(g,ui,3,w-271,609);c.up(g,3);expect(g.ward>0,"ward beside panel");
+        }
+        Game g=play();g.action(CAST);expect(g.fx.marks[0].life>0,"spell flare");
+        g.fx.tick(2);expect(g.fx.marks[0].age>=g.fx.marks[0].life,"flare ended");
+        for(int i=0;i<80;i++)g.fx.emit(i%12,1,1,1,1,1);
+        g.j.go(1);for(Pulse.Mark mark:g.fx.marks)expect(mark.life==0,"clear transient on travel");
+        g.music=false;Map<String,Object> state=Progress.encode(g);
+        expect(!Progress.decode(state).music,"music preference");
+        state.remove("c.music");expect(Progress.decode(state).music,"old music default");
+        java.nio.file.Path dir=java.nio.file.Paths.get("src/main/assets/characters");
+        if(!java.nio.file.Files.exists(dir))dir=java.nio.file.Paths.get("app").resolve(dir);
+        Mesh m=new Mesh();
+        m.cast=new Figures(java.nio.file.Files.readAllBytes(dir.resolve("faces.bin")),
+                           java.nio.file.Files.readAllBytes(dir.resolve("wild.bin")));
+        g=play();m.game=g;
+        for(Site p:g.world.sites)if(p.type==PERSON){
+            m.clear();Actors.villager(m,p,1,false);int lod=m.count;
+            m.clear();Actors.villager(m,p,1,true);
+            expect(lod>2000&&m.count>lod+4000&&m.count<23000,"face detail "+p.id);
+        }
+        for(int i=0;i<3;i++){
+            Game.Fox f=g.foxes[0];f.speed=i*i;m.clear();Actors.fox(m,f,.618f);
+            expect(m.count>=1728&&m.count<2200,"beast clip");
+        }
+        m.clear();CrownScene.guard(m,0,0,0,0,1,1,0x293f4f,0x8899ac,.35f);
+        expect(m.count>3000&&m.count<15000,"guard mesh");
+    }
     static void gait() throws java.io.IOException {
         java.nio.file.Path p=java.nio.file.Paths.get("src/main/assets/characters/rudeus.glb");
         if(!java.nio.file.Files.exists(p))p=java.nio.file.Paths.get("app").resolve(p);
@@ -466,7 +509,7 @@ public final class Checks {
         old=Progress.decode(m);expect(old.duel.level==3&&old.blade.rank==4&&old.blade.focus==0,"corrupt sword save");
     }
     public static void main(String[] args) throws java.io.IOException {
-        checks=0;map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
+        checks=0;radiance();map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
         System.out.println("Passed "+checks+" checks.");
     }
 }

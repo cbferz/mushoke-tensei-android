@@ -2,6 +2,7 @@ package com.cbferz.mushokutensei;
 
 import org.junit.Test;
 public class GameTest {
+    @Test public void radiance() throws java.io.IOException {Checks.radiance();}
     @Test public void campaign(){CampaignChecks.run();}
     @Test public void traversalAndJump(){Checks.map();}
     @Test public void combatAndProps(){Checks.fight();}

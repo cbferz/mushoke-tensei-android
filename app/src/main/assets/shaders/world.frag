@@ -145,6 +145,16 @@ void main(){
     vec3 shade=fill*ambient+warm*(.73*sqrt(diffuse))*direct;
     float spec=pow(max(0.,dot(n,normalize(sun+v))),exponent)*gloss*direct;
     vec3 c=base*shade+warm*spec;
+    if(kind==17){
+        float wrap=clamp(dot(n,sun)*.5+.5,0.,1.);
+        c+=base*vec3(.21,.156,.118)*(.66+.34*day)*(.68+.32*wrap);
+        c+=vec3(.09,.042,.026)*pow(max(0.,1.-dot(n,v)),2.)*day;
+    }
+    if(kind==18){
+        float nap=pow(max(0.,1.-dot(n,v)),3.);
+        c+=vec3(.13,.135,.17)*nap*(.65+.35*day);
+        c*=.93+.07*sin(35.*pos.y+6.*n.y);
+    }
     if(kind==10)c=mix(c,base,.29)+vec3(.36,.24,.1)*pow(1.-max(0.,dot(n,v)),3.)*day+vec3(.7,.16,.08)*flash;
     if(kind==2||kind==7)c+=base*.48*pow(max(0.,dot(sun,-v)),3.)*direct;
     if(kind==4||kind==16||kind==8){

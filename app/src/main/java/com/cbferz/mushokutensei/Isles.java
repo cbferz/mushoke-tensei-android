@@ -216,6 +216,7 @@ final class Isles {
         boolean boss=g.j.boss(f);int a=g.j.area;
         int body=f.hurt>0?0xff9671:a==ICE?0x6593bc:a==SAND?0xb0533a:a==LAND?0x382452:0x455472;
         int light=a==ICE?TEAL:a==LAND?0xe684ff:GOLD;
+        if(!boss&&m.cast!=null){m.cast.soldier(m,f.x,g.floor(f.x,f.z),f.z,f.angle,1,t*sat(f.speed),body,light,sat(f.ritual*3));return;}
         float step=sin(5*t)*sat(f.speed),lift=.09f*sin(3*t);
         m.frame(f.x,g.floor(f.x,f.z),f.z,f.angle,boss?1.57f:.87f);
         m.mat=STONE;

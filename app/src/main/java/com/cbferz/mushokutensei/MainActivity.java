@@ -43,8 +43,8 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         surface.setPreserveEGLContextOnPause(true);surface.setRenderer(this);
         surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
         root.addView(surface);hud=new Overlay();
-        String[] cards={"sky","deep","song"};
-        for(int i=0;i<cards.length;i++)try(InputStream in=getAssets().open("atlas/"+cards[i]+".jpg")){
+        String[] cards={"sky.jpg","deep.jpg","song.jpg","elements.png"};
+        for(int i=0;i<cards.length;i++)try(InputStream in=getAssets().open("atlas/"+cards[i])){
             hud.ui.covers[i]=BitmapFactory.decodeStream(in);
         }catch(IOException e){android.util.Log.w("Valley","Missing illustration",e);}
         root.addView(hud);
@@ -61,7 +61,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         super.onWindowFocusChanged(focused);if(focused)immersive();
     }
     @Override protected void onResume(){
-        super.onResume();surface.onResume();audio=new Soundscape();audio.start();
+        super.onResume();surface.onResume();audio=new Soundscape(getAssets());audio.start();
         previous=0;requested=0;Choreographer.getInstance().postFrameCallback(this);
     }
     @Override protected void onPause(){
@@ -201,7 +201,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
             requested=now;
             if(game.screen!=Game.Screen.PLAY){keys=0;keyboardCast=false;}
             if(game.dirty||game.started&&SystemClock.uptimeMillis()-savedAt>15000)save();
-            if(audio!=null){audio.enabled=game.sound;if(game.sfx!=0){audio.effect=game.sfx;game.sfx=0;}}
+            if(audio!=null){audio.enabled=game.sound;audio.music=game.music;audio.area=game.screen==Game.Screen.TITLE?19:game.j.area;if(game.sfx!=0){audio.effect=game.sfx;game.sfx=0;}}
             hud.invalidate();
         }
         surface.requestRender();

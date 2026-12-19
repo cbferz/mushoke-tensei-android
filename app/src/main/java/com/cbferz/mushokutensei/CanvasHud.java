@@ -4,7 +4,25 @@ import android.graphics.*;
 
 final class CanvasHud extends Hud {
     Canvas canvas;
-    final Bitmap[] covers=new Bitmap[3];
+    final Rect tile=new Rect();
+    final RectF target=new RectF();
+    final Path mask=new Path();
+    @Override void element(int school,float x,float y,float r){
+        Bitmap b=covers[3];
+        if(b==null){super.element(school,x,y,r);return;}
+        int u=school%4*b.getWidth()/4,v=school/4*b.getHeight()/3;
+        tile.set(u,v,u+b.getWidth()/4,v+b.getHeight()/3);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0xffffffff);paint.setFilterBitmap(true);
+        mask.rewind();mask.addCircle(x,y,r,Path.Direction.CW);
+        target.set(x-r,y-r,x+r,y+r);
+        canvas.save();canvas.clipPath(mask);canvas.drawBitmap(b,tile,target,paint);canvas.restore();
+    }
+    @Override void arc(float x,float y,float r,float progress,float width,int color){
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(width);paint.setColor(color);
+        canvas.drawArc(x-r,y-r,x+r,y+r,-90,360*progress,false,paint);
+    }
+    final Bitmap[] covers=new Bitmap[4];
     void art(int i,float x,float y,float w,float h){
         Bitmap b=covers[i];if(b==null)return;
         float scale=Math.max(w/b.getWidth(),h/b.getHeight());

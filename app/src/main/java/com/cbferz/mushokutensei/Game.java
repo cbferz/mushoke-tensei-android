@@ -18,7 +18,7 @@ final class Game {
     final Aim aim=new Aim(this);
     final Battle battle=new Battle(this);
     Screen screen=Screen.TITLE, origin=Screen.TITLE;
-    boolean ultra;
+    boolean ultra,music=true;
     boolean started,sprint,autoRun,sound=true,detail=true,fast,dirty,waypoint;
     float x,z=13,y,dy,yaw,pitch=.17f,zoom=5.1f,facing=PI,stickX,stickY;
     float day=9.6f,time,skyTime,weatherTimer=95,health=100,mana=100,ward,wardCd,castCd,cast,hit,landed,reach,pace,stride;
@@ -46,6 +46,7 @@ final class Game {
         float maxHp(){return 70+species*24+extra;}
         Fox(float[] p){x=homeX=p[0];z=homeZ=p[1];}
     }
+    final Pulse fx=new Pulse();
     static final class Bolt {float x,y,z,vx,vy,vz,life,power,speed,charge,size;int spin,coat=-1;boolean guided;Fox target;Grimoire.Spell spell;}
     static final class Spark {float x,y,z,vx,vy,vz,life;int color;}
     Fox[] foxes=new Fox[DENS.length];
@@ -157,7 +158,7 @@ final class Game {
         while(accum>=STEP){tick();accum-=STEP;}
     }
     private void tick(){
-        float dt=STEP;time+=dt;day=(day+dt/30)%24;weatherTimer-=dt;
+        float dt=STEP;time+=dt;fx.tick(dt);day=(day+dt/30)%24;weatherTimer-=dt;
         if(weatherTimer<=0){weather=(weather+1)%WEATHER.length;weatherTimer=weather==2?50:90;}
         ward-=dt;wardCd-=dt;castCd-=dt;hit-=dt;cast-=dt;reach-=dt;landed-=dt;
         blade.tick(dt);duel.follow(dt);duel.impact-=dt;duel.fall-=dt;j.tick(dt);aim.tick(dt);battle.tick(dt);realm.tick(dt);art.tick(dt);

@@ -75,7 +75,7 @@ final class Book {
             int school=startSchool+i,color=0xff000000|COLOR[school];float y=180+68*i;
             boolean selected=school==b.page;
             h.rect(x+27,y-29,232,58,9,selected?SELECT:0x55233c4b);
-            rune(h,school,x+56,y,1,color);
+            h.element(school,x+56,y,21);
             h.text(SCHOOL[school],x+84,y,21,selected?PAPER:DIM);
             if(selected)h.rect(x+27,y-21,4,42,2,color);
             h.zone(SCHOOL_ID+school,x+143,y,116,32);
@@ -100,7 +100,7 @@ final class Book {
         h.bar(x+305,655,301,rank==6?1:(xp-THRESHOLD[rank])/(float)(THRESHOLD[rank+1]-THRESHOLD[rank]),tint);
         if(rank<6)h.center(xp+"/"+THRESHOLD[rank+1],x+627,631,17,DIM);
         float cx=x+868;
-        h.circle(cx,207,48,1,HALO);h.circle(cx,207,41,1,tint);rune(h,b.page,cx,207,1.92f,tint);
+        h.circle(cx,207,48,1,HALO);h.circle(cx,207,41,1,tint);h.element(b.page,cx,207,39);
         h.label(chosen.name,cx,292,h.measure(chosen.name,27)>320?22:27,PAPER,1,true);
         h.center(b.cost(chosen)+" маны   ·   "+(chosen.original?"Авторская магия":"Адаптация"),cx,331,18,tint);
         wrap(h,chosen.description,x+716,371,308,19,PAPER);
@@ -157,31 +157,63 @@ final class Book {
             h.line(bookX+sign*17,51,bookX+sign*17,77,2,GOLD);
         }
         h.line(bookX,55,bookX,81,2,GOLD);h.zone(OPEN,bookX,67,42,42);
-        h.rect(x-167,577,334,126,22,0xd9132534);
-        h.center(s.name,x,601,h.measure(s.name,21)>302?19:21,c);
+        Aim aim=g.aim;
+        float spacing=clamp((w-720)/4,88,108);
+        float extent=spacing*1.5f+48;
+        int price=aim.held?aim.price():b.cost(s);
+        boolean enough=g.mana>=price,ready=g.castCd<=0&&enough;
+        // The entire lower row is one slide target, with enough space for both thumbs.
+        h.rect(x-extent-3,588,extent*2+6,119,38,0xc006101a);
+        h.rect(x-extent,591,extent*2,113,36,0xe0141e2d);
+        h.line(x-extent+26,593,x+extent-26,593,1,HALO);
+        h.line(x-extent+27,702,x+extent-27,702,1,HALO);
+        float span=clamp(h.measure(s.name,20)+84,198,extent*2-24);
+        h.rect(x-span/2,545,span,44,21,0xee0b1420);
+        h.diamond(x-span/2+17,567,5,c);h.diamond(x+span/2-17,567,5,c);
+        Crowns.fit(h,s.name,x,567,span-54,21,PAPER);
         for(int i=0;i<4;i++){
-            float u=x+(i-1.5f)*78;
-            int color=0xff000000|(g.j.forge.slot==i?g.j.forge.spell:ALL[b.slots[i]]).color;
-            if(i==b.active){h.rect(u-33,621,66,69,11,SELECT);h.rect(u-19,687,38,3,2,color);}
-            rune(h,g.j.forge.slot==i?g.j.forge.v[0]:b.slots[i]/7,u,648,1.12f,color);
-            h.center(ROMAN[i],u,676,15,PAPER);h.zone(QUICK+i,u,654,37,42);
+            boolean active=i==b.active;
+            Spell item=g.j.forge.slot==i?g.j.forge.spell:ALL[b.slots[i]];
+            int cost=active?price:b.cost(item),col=0xff000000|item.color;
+            float u=x+(i-1.5f)*spacing,cy=active?631:636,r=active?36:31;
+            h.circle(u,cy,r+7,0,0xff09101c);
+            if(active)h.circle(u,cy,r+6,4,(col&0xffffff)|0x7d000000);
+            h.circle(u,cy,r+3,active?2.8f:1.6f,active?col:0xff967a50);
+            h.element(item.school,u,cy,r);
+            if(g.mana<cost)h.circle(u,cy,r,0,0x99091220);
+            if(g.castCd>0){
+                h.circle(u,cy,r,0,0x77091622);
+                h.arc(u,cy,r+2,1-sat(g.castCd/b.cooldownLength),3,0xffe6d09b);
+            }
+            if(active&&aim.held)h.arc(u,cy,r+7,aim.charge(),4,PAPER);
+            if(active){h.diamond(u,cy-r-5,5,GOLD);h.line(u-21,699,u+21,699,3,col);}
+            h.circle(u-28,cy-23,12,0,0xff101823);
+            h.circle(u-28,cy-23,12,1,active?GOLD:HALO);
+            h.center(ROMAN[i],u-28,cy-23,13,active?GOLD:PAPER);
+            h.diamond(u-14,685,4.6f,g.mana<cost?RED:SEA);
+            h.center(""+cost,u+6,685,18,g.mana<cost?RED:active?PAPER:DIM);
+            if(g.j.forge.slot==i)h.diamond(u+28,cy-23,7,GOLD);
+            h.zone(QUICK+i,u,647,spacing*.5f,56);
         }
         float a=w-122,y=565;
-        boolean ready=g.castCd<=0&&g.mana>=b.cost(s);
-        h.circle(a,y,66,0,GLASS);h.circle(a,y,66,2,ready?c:DIM);h.circle(a,y,60,1,HALO);
-        rune(h,s.school,a,y-10,1.85f,ready?c:DIM);
-        Aim aim=g.aim;
-        int price=aim.held?aim.price():b.cost(s);
-        h.center(""+price,a,y+33,19,g.mana>=price?PAPER:RED);h.zone(Game.CAST,a,y,72,72);
+        h.circle(a,y,69,0,0xeb09101c);h.circle(a,y,66,2,ready?c:DIM);
+        h.element(s.school,a,y,56);
+        h.circle(a,y,59,1.5f,HALO);
+        if(!ready)h.circle(a,y,57,0,0xaa081523);
+        if(g.castCd>0){
+            h.arc(a,y,63,1-sat(g.castCd/b.cooldownLength),5,GOLD);
+            h.center(((int)Math.ceil(g.castCd*10))/10f+"",a,y,26,PAPER);
+        }
+        if(aim.held)h.arc(a,y,64,aim.charge(),5,enough?c:RED);
+        h.zone(Game.CAST,a,y,72,72);
         if(aim.held){
             float q=aim.charge();
             h.rect(57,256,194,61,23,GLASS);h.center("Отменить",154,286,22,PAPER);
             h.zone(CANCEL,154,286,97,35);
-            h.rect(x-156,490,312,65,16,DARK);
-            h.bar(x-131,531,262,q,c);
-            int pct=Math.round(q*100);
-            String state=g.mana<price?"Мало маны":g.castCd>0?"Откат":q>=1?"Полный заряд":"Заряд  "+pct+"%";
-            h.center(state+"   ·   "+price+" маны",x,512,20,ready?PAPER:RED);
+            h.rect(x-147,475,294,60,15,DARK);
+            h.bar(x-126,515,252,q,c);
+            String state=!enough?"Мало маны":g.castCd>0?"Откат":q>=1?"Полный заряд":"Заряд  "+Math.round(q*100)+"%";
+            h.center(state+"   ·   "+price+" маны",x,496,19,ready?PAPER:RED);
             if(aim.aimed()&&(aim.manual||aim.time>.16f)){
                 float u=x+aim.reticleX*x,v=360+aim.reticleY*h.logicalHeight*.5f;
                 int tint=aim.hit!=null||aim.target>=0?0xffff8c68:0xfffaffef;
@@ -199,7 +231,7 @@ final class Book {
         h.bar(129,103,146,b.stamina/100,0xfff2c160);
         if(b.combineLeft>0&&b.previousSchool>=0){
             int element=0xff000000|COLOR[b.previousSchool];
-            h.bar(x-138,566,276,b.combineLeft/3.25f,element);
+            h.rect(x-81,581,162,4,2,INK);h.rect(x-81,581,162*sat(b.combineLeft/3.25f),4,2,element);
         }
         String effect=b.stop>0?"Остановка времени":b.eye>0?"Предвидение":b.poison>0?"Яд":b.chill>0?"Озноб":b.scorch>0?"Ожог":
                 b.regen>0?"Исцеление":b.revive>0?"Второе сердце":b.haste>0?"Попутный ветер":b.immune>0?"Иммунитет":

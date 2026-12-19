@@ -25,3 +25,9 @@ See [the upstream credit list](https://github.com/marginsystems/the-lost-storm/b
 - [mixed_stone_tiles](https://polyhaven.com/a/mixed_stone_tiles) by Dimitrios Savva (`old_tiles`)
 
 The sky texture is an sRGB JPEG conversion of [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, also CC0. [Source HDR in RCForge](https://github.com/adithya-s-k/RCForge/tree/560365528303906b1db96b312e90ffcebbe2da08/public/scenery).
+
+## Сияние · 1.9.1
+
+- [MakeHuman hm08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) head geometry, CC0 1.0. Two reduced levels of detail, custom styling, skin shading, clothing and proportions.
+- [Fox](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) by PixelMannen (CC0), animation and rigging by tomkranis, glTF conversion by @AsoboStudio and @scurest ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The runtime uses baked vertex frames and new palettes. [Full credits and source identifiers in the APK](app/src/main/assets/characters/ASSET_CREDITS.txt).
+- The twelve school symbols in `atlas/elements.png` were generated with AI for this update. The score, animated elemental masks and their generators were made for this game.

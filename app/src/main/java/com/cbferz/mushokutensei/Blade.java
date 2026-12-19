@@ -90,6 +90,7 @@ final class Blade {
     float attack(){return g.art.strength()*(16+g.level()*2+g.power*3+rank*3)*(g.battle.bless>0?1.85f:1);}
     void hit(Fox f,float amount,boolean heavy){
         Battle b=g.battle;
+        g.fx.emit(imbue>0?school:Grimoire.HOLY,f.x,g.centre(f),f.z,heavy?1.23f:.71f,heavy?.47f:.29f);
         if(riposte>0){amount*=2.15f;riposte=0;g.note("Ответный удар");}
         if(imbue>0){
             amount*=1.24f;
@@ -120,6 +121,7 @@ final class Blade {
         }
         if(!held)return false;
         if(hold<=.24f&&b.stamina>=8){
+            g.fx.emit(Grimoire.GUARD,g.x,g.y+1,g.z,1.64f,.51f);
             b.stamina=Math.min(100,b.stamina+18);focus=Math.min(100,focus+38);riposte=1.6f;
             g.art.intercept(f);b.interrupt(f,1.15f);g.j.slow=.83f;g.sfx=9;shake=.12f;
             g.burst(g.x,g.y+1,g.z,0xffe4a4);g.note("Парирование  ·  Отпусти меч");return true;

@@ -6,7 +6,7 @@ import java.util.Map;
 final class Chronicle {
     static void write(Game g,Map<String,Object> m){
         Reign r=g.realm;Arts a=g.art;
-        m.put("c.ultra",g.ultra);
+        m.put("c.ultra",g.ultra);m.put("c.music",g.music);
         for(int i=0;i<8;i++){
             boolean active=r.here()&&i<g.foxes.length;
             m.put("c.x"+i,active?g.foxes[i].x:0f);
@@ -75,6 +75,7 @@ final class Chronicle {
     }
     static void read(Game g,Map<String,?> m){
         Reign r=g.realm;Arts a=g.art;
+        g.music=Progress.flag(m,"c.music",true);
         g.ultra=g.detail&&Progress.flag(m,"c.ultra",false);
         r.country=(int)Progress.num(m,"c.country",r.country,0,3);
         r.select=(int)Progress.num(m,"c.select",r.select,0,3);

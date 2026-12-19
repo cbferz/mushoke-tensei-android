@@ -31,7 +31,7 @@ final class Battle {
     final Ray[] rays=new Ray[20];
     int active,page,cursor,style,chain,lastId,pet=-1,ally=-1;
     int lessonMask,previousSchool=-1,melds;
-    float combineLeft;
+    float combineLeft,cooldownLength=1;
     // Indexed by the two elemental schools. The six pairs work in either order.
     static final int[][] PAIRS={{-1,71,73,72},{71,-1,70,74},{73,70,-1,19},{72,74,19,-1}};
     float drink,stamina=100,roll,rollCd,rollX,rollZ,slash,slashCd,combo,parry,thrown;
@@ -139,9 +139,14 @@ final class Battle {
             }
         }
         g.spend(price);g.blade.infuse(s.school,9+4*charge);castElevation=pitch;g.cast=.51f;lastId=s.id;g.sfx=1;
-        g.castCd=.58f+Math.max(0,cost(s)-16)*.013f;g.facing=a;
+        g.castCd=cooldownLength=.58f+Math.max(0,cost(s)-16)*.013f;g.facing=a;
         sealTime=.68f;sealR=1.5f;sealX=g.x;sealZ=g.z;sealAngle=a;
         practice(s.school,1);
+        boolean shot=s.form==Form.SHOT||s.form==Form.SPRAY||s.form==Form.BURST;
+        g.fx.emit(s.school,g.x+.46f*sin(a),g.y+1.14f,g.z+.46f*cos(a),
+                  (shot?.78f:1.55f)+charge*.59f,shot?.37f:.78f);
+        if(s.form==Form.FIELD||s.form==Form.CHAIN||s.form==Form.WEATHER)
+            g.fx.emit(s.school,tx,g.floor(tx,tz)+.78f,tz,2.4f+charge,.93f);
         if(g.j.area==0)for(float[] box:g.crates)if(len(box[0]-g.x,box[1]-g.z)<3&&s.school<=WIND){
             box[2]=6*(box[0]-g.x);box[3]=6*(box[1]-g.z);
         }
@@ -337,6 +342,8 @@ final class Battle {
             }
             if(contact!=null||b.life<=0||blocked){
                 b.life=0;
+                g.fx.emit(b.spell.school,b.x,Math.max(b.y,g.floor(b.x,b.z)+.49f),b.z,
+                          (b.spell.form==Form.BURST?2.16f:1.29f)+b.charge*1.41f,.59f+b.charge*.26f);
                 g.realm.terrain(b.spell.school,b.x,b.z,b.charge);
                 if(contact!=null&&g.j.area==Reign.COLLEGE&&g.realm.exam==0&&b.charge>=.45f)g.realm.pass();
                 if(b.spell.form==Form.BURST||b.spell.school==EARTH&&b.charge>.35f){
@@ -416,6 +423,7 @@ final class Battle {
             for(int i=1;i<=21;i++)if(q.blocks(f.x+(g.x-f.x)*i/22,f.z+(g.z-f.z)*i/22))return;
         }
         if(parry>0||g.ward>0){
+            g.fx.emit(GUARD,g.x,g.y+1,g.z,1.51f,.44f);
             if(parry>0||reflect>0){damage(f,parry>0?48:32,0x91f5ff);push(f,g.x,g.z,12);}
             g.burst(g.x,g.y+.8f,g.z,0x78edff);g.sfx=2;return;
         }

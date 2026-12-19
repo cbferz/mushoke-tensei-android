@@ -44,7 +44,7 @@ final class Render {
     final ArrayList<Tile> tiles=new ArrayList<>();
     final Mesh dynamic=new Mesh(96000);
     final int[] names=new int[5];
-    final Program sky,world,avatar,depth,heroDepth,finish;
+    final Program sky,world,avatar,depth,heroDepth,finish,pulse;
     final int[] photos=new int[3],target=new int[3];
     int screenWidth,screenHeight;
     boolean usable;
@@ -69,6 +69,51 @@ final class Render {
         glActiveTexture(GL_TEXTURE0+4);glBindTexture(GL_TEXTURE_2D,photos[2]);
         src.atlas(src.read("surfaces/sky.jpg"));glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    }
+    void masks(Source src)throws IOException{
+        int[] id=new int[1];
+        glGenTextures(1,id,0);glActiveTexture(GL_TEXTURE0+7);
+        glBindTexture(GL_TEXTURE_2D_ARRAY,id[0]);
+        ByteBuffer pixels=null;int side=0;
+        for(int bank=0;bank<3;bank++)for(int band=0;band<8;band++){
+            byte[] data=src.read("flares/"+bank+"_"+band+".flare");
+            if(pixels==null){
+                side=(int)Math.sqrt(data.length/32);
+                pixels=Hero.direct(data.length);
+                glTexStorage3D(GL_TEXTURE_2D_ARRAY,1,GL_RGBA8,side*8,side*8,3);
+            }
+            if(data.length!=side*side*32)throw new IOException("Invalid elemental mask");
+            pixels.clear();pixels.put(data);pixels.flip();
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,side*band,bank,8*side,side,1,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+        }
+        glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    void flare(int school,float x,float y,float z,float radius,float t,float gain){
+        float dist=len(len(x-eyeX,z-eyeZ),y-eyeY);
+        if(dist<.42f||dist>64)return;
+        int color=Grimoire.COLOR[school];
+        pulse.vec("tint",(color>>16&255)/255f,(color>>8&255)/255f,(color&255)/255f);
+        pulse.value("school",school);pulse.value("gain",gain*sat((dist-.42f)*1.12f));
+        pulse.vec("center",x,y,z);
+        pulse.vec("sizeFrame",radius/aspect,radius,sat(t));
+        glDrawArrays(GL_TRIANGLES,0,6);
+    }
+    void lights(Game game){
+        glUseProgram(pulse.id);
+        glUniform1i(pulse.loc("masks"),7);pulse.matrix("vp",vp);
+        glDepthMask(false);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);
+        for(Pulse.Mark p:game.fx.marks)if(p.age<p.life)
+            flare(p.school,p.x,p.y,p.z,p.radius,p.age/p.life,.91f);
+        for(Game.Bolt b:game.bolts)if(b.life>0)
+            flare(b.spell.school,b.x,b.y,b.z,.64f+b.charge*.7f,.21f+.12f*sin(game.time*13),.79f);
+        if(game.aim.held){
+            float q=game.aim.charge();
+            flare(game.battle.current().school,hero.hand[12],hero.hand[13],hero.hand[14],
+                  .43f+.59f*q,.32f+.17f*sin(game.time*6),.48f+q*.4f);
+        }
+        glDisable(GL_BLEND);glDepthMask(true);
     }
     void resize(){
         if(screenWidth==width&&screenHeight==height)return;
@@ -115,9 +160,12 @@ final class Render {
         String rig=vertex.replace("#version 300 es","#version 300 es\n#define HERO");
         world=new Program(vertex,frag);avatar=new Program(rig,frag);sky=new Program(shader(src,"sky.vert"),shader(src,"sky.frag"));
         depth=new Program(vertex,z);heroDepth=new Program(rig,z);
+        pulse=new Program(shader(src,"pulse.vert"),shader(src,"pulse.frag"));
+        masks(src);
         finish=new Program(shader(src,"sky.vert"),shader(src,"finish.frag"));
         materials(src);
         glGenTextures(2,target,0);glGenFramebuffers(1,target,2);
+        dynamic.cast=new Figures(src.read("characters/faces.bin"),src.read("characters/wild.bin"));
         hero=new Hero(src.read("characters/rudeus.glb"));
         glGenTextures(2,names,0);glGenFramebuffers(1,names,2);glGenBuffers(2,names,3);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,names[0]);
@@ -189,8 +237,8 @@ final class Render {
         if(game.screen==Game.Screen.DIALOG&&game.talking!=null&&game.talking.type==Valley.PERSON){
             Valley.Site p=game.talking;
             tx=game.x*.31f+p.x*.69f;tz=game.z*.31f+p.z*.69f;
-            ty=Valley.ground(p.x,p.z)+1.08f;
-            tilt=.095f;range=2.49f;
+            ty=game.floor(p.x,p.z)+1.18f;
+            tilt=.075f;range=2.13f;
             float best=-1;
             for(int side:Actors.SIDES){
                 float candidate=-p.heading+side*1.12f,clear=.4f;
@@ -316,6 +364,7 @@ final class Render {
         prepare(sky,game,false);glUniformMatrix3fv(sky.loc("orientation"),1,false,skyRotation,0);
         glDrawArrays(GL_TRIANGLES,0,3);
         scene(game,false);
+        if(!title)lights(game);
         if(game.detail&&usable)present(game);
     }
 }

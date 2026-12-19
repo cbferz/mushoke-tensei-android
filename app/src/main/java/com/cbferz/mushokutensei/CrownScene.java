@@ -258,6 +258,7 @@ final class CrownScene {
     }
 
     static void guard(Mesh m,float x,float y,float z,float a,float k,float t,int cloth,int armor,float swing){
+        if(m.cast!=null){m.cast.soldier(m,x,y,z,a,k,t,cloth,armor,swing);return;}
         m.frame(x,y,z,a,k);
         for(int s:S){
             float q=.34f*sin(t*6)*s;
