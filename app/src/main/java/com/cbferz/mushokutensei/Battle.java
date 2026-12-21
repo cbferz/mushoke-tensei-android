@@ -29,6 +29,8 @@ final class Battle {
     final int[] practice=new int[SCHOOL.length], slots={0,13,14,35};
     final Zone[] zones=new Zone[8];
     final Ray[] rays=new Ray[20];
+    float mirror,spirits,spiritBeat,spiritPower,echoDelay,echoX,echoZ,echoPower,precision;
+    int spiritIndex;
     int active,page,cursor,style,chain,lastId,pet=-1,ally=-1;
     int lessonMask,previousSchool=-1,melds;
     float combineLeft,cooldownLength=1;
@@ -53,7 +55,7 @@ final class Battle {
     }
     int cost(Spell s){return Math.max(1,s.cost-rank(s.school));}
     void open(){
-        mixes=swords=false;cursor=current().id;page=cursor/7;g.show(Screen.BOOK);
+        mixes=swords=false;cursor=current().id;page=current().school;g.show(Screen.BOOK);
     }
     void equip(int slot){
         assign(slot,cursor);switchSlot(slot);
@@ -99,7 +101,7 @@ final class Battle {
         Ray r=rays[rayHead++%rays.length];r.x=x;r.y=y;r.z=z;r.u=u;r.v=v;r.w=w;r.color=color;r.life=.34f;
     }
     void teleport(float x,float z){
-        g.burst(g.x,g.y+.3f,g.z,0xcb98ff);g.x=x;g.z=z;g.y=g.floor(x,z);g.dy=0;
+        g.burst(g.x,g.y+.3f,g.z,0xcb98ff);g.motion.reset();g.x=x;g.z=z;g.y=g.floor(x,z);g.dy=0;
         roll=0;g.ward=Math.max(g.ward,1);g.burst(x,g.y+.3f,z,0xcb98ff);g.updateFocus();
     }
     void combine(Spell s,float x,float z,float a){
@@ -127,6 +129,9 @@ final class Battle {
         float tx=target==null?g.x+sin(a)*6:target.x,tz=target==null?g.z+cos(a)*6:target.z;
         float pitch=freeAim?aim.elevation:0;
         if(freeAim){tx=aim.x;tz=aim.z;}
+        if(aim.held&&aim.precise()){
+            precision=.58f;amp*=1.24f;g.blade.focus=Math.min(100,g.blade.focus+9);
+        }
         float duration=s.seconds*(1+.75f*charge);
         float p=s.strength*(1+rank(s.school)*.08f)*amp*(g.art.circle?1.6f:1)*(g.art.drain>0?1.5f:1)*(g.realm.academy>=4?1.18f:1);
         if(s.form==Form.SHOT||s.form==Form.SPRAY||s.form==Form.BURST){
@@ -143,7 +148,7 @@ final class Battle {
         sealTime=.68f;sealR=1.5f;sealX=g.x;sealZ=g.z;sealAngle=a;
         practice(s.school,1);
         boolean shot=s.form==Form.SHOT||s.form==Form.SPRAY||s.form==Form.BURST;
-        g.fx.emit(s.school,g.x+.46f*sin(a),g.y+1.14f,g.z+.46f*cos(a),
+        g.fx.emit(s.school+(s.id>=84||aim.precise()?12:0),g.x+.46f*sin(a),g.y+1.14f,g.z+.46f*cos(a),
                   (shot?.78f:1.55f)+charge*.59f,shot?.37f:.78f);
         if(s.form==Form.FIELD||s.form==Form.CHAIN||s.form==Form.WEATHER)
             g.fx.emit(s.school,tx,g.floor(tx,tz)+.78f,tz,2.4f+charge,.93f);
@@ -193,6 +198,10 @@ final class Battle {
                     px=best.x;py=h;pz=best.z;
                 }break;
             case HEAL:
+                if(s.id==89){
+                    stamina=Math.min(100,stamina+44*amp);
+                    if(g.health+s.strength*amp>100)g.ward=Math.max(g.ward,duration);
+                }
                 heal(s.strength*amp);if(s.id==39)stamina=100;if(s.id==40)g.ward=Math.max(g.ward,4);break;
             case REGEN:
                 if(s.school==CLEANSE)cleanse(s,duration);regen=duration;regenRate=s.strength*amp;break;
@@ -200,10 +209,12 @@ final class Battle {
             case SHIELD:
                 g.ward=Math.max(g.ward,duration);
                 if(s.id==10)scorch=0;
-                if(s.id==58)reflect=duration;
+                if(s.id==58||s.id==92)reflect=duration;
+                if(s.id==92)mirror=duration;
                 if(s.id==62){regen=duration;regenRate=4;}
                 break;
             case BLESS:
+                if(s.id==93){spirits=duration;spiritBeat=0;spiritPower=p;spiritIndex=0;}
                 if(s.id==25)haste=duration;
                 if(s.id==41)revive=duration;
                 if(s.id==54)bless=duration;
@@ -212,6 +223,11 @@ final class Battle {
                 break;
             case FAMILIAR:pet=s.id-63;summon=duration;petCd=0;break;
             case BLINK:
+                if(s.id==87){
+                    g.blade.step(a,4.2f+1.6f*charge);g.blade.grace=.23f;g.motion.reset();
+                    g.fx.emit(WIND,g.x,g.y+.8f,g.z,s.radius,.65f);
+                    area(s,g.x,g.z,s.radius,p,false);break;
+                }
                 for(int i=0;i<(int)(30+charge*15);i++){
                     float u=g.x+sin(a)*.2f,v=g.z+cos(a)*.2f;
                     if(g.blocked(u,v,.32f))break;
@@ -224,6 +240,7 @@ final class Battle {
                 for(Fox f:g.foxes)if(f.hp>0&&len(f.x-g.x,f.z-g.z)<s.radius){
                     interrupt(f,duration);ray(g.x,g.y+1,g.z,f.x,g.floor(f.x,f.z)+.6f,f.z,s.color);
                 }
+                if(s.id==90)cleanse(s,duration);
                 if(s.id==77){poison=chill=scorch=0;}
                 break;
             case EYE:if(s.id==83)stop=duration;else eye=duration;break;
@@ -303,6 +320,11 @@ final class Battle {
         }
         if(s.school==HOLY&&f.species==2)p*=2;
         if(s.id==81){push(f,g.x,g.z,-17);f.slow=2;}
+        if(s.id==85)heal(5);
+        if(p>0&&s.id!=86)g.blade.pressure(f,Math.min(26,p*9));
+        if(s.id==86){f.slow=1.5f;g.blade.pressure(f,28);}
+        if(s.id==91)f.mark=6;
+        if(s.id==94){p+=.89f*((f.wet>0?1:0)+(f.burn>0?1:0)+(f.freeze>0?1:0));f.wet=f.burn=f.freeze=0;}
         damage(f,g.damage()*p,s.color);
     }
     // Opposed crafted elements disperse at contact, including during a slow shot.
@@ -342,7 +364,7 @@ final class Battle {
             }
             if(contact!=null||b.life<=0||blocked){
                 b.life=0;
-                g.fx.emit(b.spell.school,b.x,Math.max(b.y,g.floor(b.x,b.z)+.49f),b.z,
+                g.fx.emit(b.spell.school+(b.spell.id>=84?12:0),b.x,Math.max(b.y,g.floor(b.x,b.z)+.49f),b.z,
                           (b.spell.form==Form.BURST?2.16f:1.29f)+b.charge*1.41f,.59f+b.charge*.26f);
                 g.realm.terrain(b.spell.school,b.x,b.z,b.charge);
                 if(contact!=null&&g.j.area==Reign.COLLEGE&&g.realm.exam==0&&b.charge>=.45f)g.realm.pass();
@@ -354,6 +376,9 @@ final class Battle {
                     if(b.coat>=0)impact(contact,ALL[b.coat*7],.34f);
                 }
                 if(b.spell.form==Form.BURST){
+                    if(b.spell.id==84&&b.y<g.floor(b.x,b.z)+2.5f)
+                        zone(ALL[4],b.x,b.z,3,4,b.power*.21f,0);
+                    if(b.spell.id==95){echoDelay=.66f;echoX=b.x;echoZ=b.z;echoPower=b.power*.72f;}
                     float r=b.spell.radius*(1+b.charge*.35f);
                     for(Fox m:g.foxes)if(m.hp>0&&len(len(m.x-b.x,m.z-b.z),g.centre(m)-b.y)<=r
                             &&clear(b.x,b.z,m.x,m.z))impact(m,b.spell,b.power);
@@ -424,6 +449,7 @@ final class Battle {
         }
         if(parry>0||g.ward>0){
             g.fx.emit(GUARD,g.x,g.y+1,g.z,1.51f,.44f);
+            if(mirror>0)g.blade.focus=Math.min(100,g.blade.focus+23);
             if(parry>0||reflect>0){damage(f,parry>0?48:32,0x91f5ff);push(f,g.x,g.z,12);}
             g.burst(g.x,g.y+.8f,g.z,0x78edff);g.sfx=2;return;
         }
@@ -435,7 +461,24 @@ final class Battle {
         }
     }
     void tick(float dt){
-        combineLeft-=dt;
+        combineLeft-=dt;mirror-=dt;precision-=dt;
+        if(echoDelay>0&&(echoDelay-=dt)<=0){
+            g.fx.emit(ARCANE,echoX,g.floor(echoX,echoZ)+1,echoZ,3.9f,.77f);
+            area(ALL[81],echoX,echoZ,5,echoPower,false);
+        }
+        if(spirits>0){
+            spirits-=dt;spiritBeat-=dt;
+            if(spiritBeat<=0){
+                spiritBeat=.79f;
+                for(int n=0;n<g.foxes.length;n++){
+                    Fox f=g.foxes[spiritIndex++%g.foxes.length];
+                    if(f.hp<=0||len(f.x-g.x,f.z-g.z)>13||!clear(g.x,g.z,f.x,f.z))continue;
+                    float a=3*g.time+TAU*(spiritIndex%3)/3;
+                    ray(g.x+cos(a),g.y+1.52f,g.z+sin(a),f.x,g.centre(f),f.z,ALL[93].color);
+                    damage(f,g.damage()*spiritPower,ALL[93].color);break;
+                }
+            }
+        }
         for(Ray r:rays)r.life-=dt;
         drink-=dt;sealTime-=dt;parry-=dt;slash-=dt;slashCd-=dt;thrown-=dt;combo-=dt;rollCd-=dt;
         haste-=dt;reflect-=dt;armor-=dt;bless-=dt;surge-=dt;immune-=dt;revive-=dt;

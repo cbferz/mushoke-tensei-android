@@ -47,6 +47,16 @@ public class Flare {
         put(rows[0],i,fall,fire,wave,rock,wind);
         put(rows[1],i,fall,ice,heal,clean,light);
         put(rows[2],i,fall,shield,call,fusion,voidStar);
+        // Master sigils. Rotating feathers, foam, fractured stone and a closing iris.
+        double orbit=beam(r-.59-.22*Math.sin(3*a+5*t),.021);
+        double flame=beam(Math.sin(a*7+n*6-t*3+r*5),.18)*beam(edge,.29);
+        double rays=beam(Math.cos(9*a-t*3)*r,.014)*beam(r-.51,.33);
+        double shard=beam(Math.abs(x)+Math.abs(y)-ring,.028)*(.55+ray);
+        double knot=beam(Math.sin(a*4-12*r+t*6),.151)*beam(r-.53,.28);
+        double pulse=.67*beam(r-1+u,.035)+beam(r-.32,.026);
+        put(rows[3],i,fall,flame+.6*core+orbit,orbit+ripples+.56*knot,shard+web*.43+spark,knot+orbit+.33*star);
+        put(rows[4],i,fall,rays+web*.41+spark,petal+orbit+.51*star,pulse+star+.42*rune,star+rays+shard);
+        put(rows[5],i,fall,rune+shard+beam(edge-.15,.012),orbit+knot+.38*core,knot+flame+.39*plume,pulse+web*.44+.73*rays);
     }
     static void put(byte[] row,int i,double k,double a,double b,double c,double d){
         row[i]=(byte)(255*sat(a*k));row[i+1]=(byte)(255*sat(b*k));
@@ -56,12 +66,12 @@ public class Flare {
         int side=Integer.parseInt(args[1]);
         File dir=new File(args[0],"flares");dir.mkdirs();
         for(int band=0;band<8;band++){
-            byte[][] buf=new byte[3][8*side*side*4];
+            byte[][] buf=new byte[6][8*side*side*4];
             for(int j=0;j<8;j++)for(int y=0;y<side;y++)for(int x=0;x<side;x++){
                 int i=(y*8*side+j*side+x)*4;
                 bake(buf,i,(x+.5)*2/side-1,(y+.5)*2/side-1,(band*8+j)/63.);
             }
-            for(int k=0;k<3;k++)try(FileOutputStream out=new FileOutputStream(new File(dir,k+"_"+band+".flare"))){out.write(buf[k]);}
+            for(int k=0;k<6;k++)try(FileOutputStream out=new FileOutputStream(new File(dir,k+"_"+band+".flare"))){out.write(buf[k]);}
         }
     }
 }

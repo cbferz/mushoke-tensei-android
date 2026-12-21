@@ -114,10 +114,10 @@ abstract class Hud {
                 panel("Управление",900,606);
                 String[] a={"Движение","Обзор","Атлас","Заклинания","Магия","Меч","Жест мечом","Защита","Сила клинка"};
                 String[] b={"Стик слева. Для бега отведи его до края","Веди пальцем, двумя меняй масштаб",
-                    "Название места вверху открывает порталы","В книге выбери чары и ячейку I–IV",
-                    "Зажми, прицелься и отпусти. Меч получит стихию","Касание — удар. Удержание — блок и заряд",
+                    "Название места вверху открывает порталы","Выбери чары и ячейку I–IV. Смахни вверх для каста",
+                    "Отпусти на золотой отметке для бонуса к силе","Касание — удар. Удержание — блок и заряд",
                     "Вверх — выпад, вбок — вихрь, вниз — волна","Нажми меч перед ударом, отпусти для ответа",
-                    "Заполни шкалу слева и заряди меч до конца"};
+                    "Сломай стойку врага и ударь для добивания"};
                 for(int i=0;i<a.length;i++){text(a[i],mid-392,201+49*i,22,GOLD);text(b[i],mid-197,201+49*i,22,PAPER);}
                 break;
         }
@@ -131,21 +131,44 @@ abstract class Hud {
         text(what,mid-288,y,25,PAPER);btn(id,current,mid+175,y,227,false);
     }
     void title(Game g){
-        fade(w*.66f,0xfb0b1c2a,0x00112436);
-        float x=Math.max(269,w*.228f);
-        circle(x,119,38,1,HALO);circle(x,119,33,1,GOLD);
-        diamond(x,119,28,GOLD);diamond(x,119,13,SEA);
-        for(int s:Actors.SIDES){line(x+s*37,119,x+s*128,119,1,HALO);diamond(x+s*133,119,4,GOLD);}
-        line(x,67,x,99,2,GOLD);line(x,138,x,167,2,GOLD);
-        label("Долина Эфира",x,222,65,PAPER,1,true);
-        center("Ч Е Т Ы Р Е      К О Р О Н Ы",x,282,18,GOLD);
-        btn(START,g.started?"Продолжить":"Войти в долину",x,383,374,true);
-        if(g.started)btn(NEW,"Новая игра",x,460,374,false);
-        btn(SETTINGS_BTN,"Настройки",x,g.started?537:460,374,false);
-        btn(HELP_BTN,"Управление",x,g.started?614:537,374,false);
-        btn(Crowns.OPEN,"Четыре короны",w-230,584,369,true);
-        btn(Atlas.ARENA,"Турнир в Цитадели",w-230,668,369,false);
-        text("AETHER VALLEY     /     1.9.1",42,685,16,DIM);
+        float t=g.skyTime,x=62;
+        fade(w*.68f,0xff08141f,0x0012222d);
+        rect(0,-350,w,398,0,0x780a141c);
+        rect(0,648,w,455,0,0xc407101a);
+        for(int i=0;i<34;i++){
+            float a=(i*41+t*(7+i%5))%640;
+            circle(w*.43f+(i*79)%(w*.53f)+9*sin(a*.031f),652-a,1+i%3,0,0x78ffd193);
+        }
+        text("A E T H E R    /    2.0",x,26,15,GOLD);
+        text("О Д И Н О Ч Н А Я   И Г Р А",w-288,26,14,DIM);
+        line(x,109,x+48,109,2,GOLD);diamond(x+56,109,5,GOLD);
+        text("Г Р А Н Ь    Б У Р И",x+76,109,17,GOLD);
+        label("Долина",x,180,82,PAPER,0,true);
+        label("Эфира",x,261,87,PAPER,0,true);
+        float span=425;
+        rect(x,345,span,76,8,0xffe6bf78);
+        rect(x+3,348,span-6,70,6,0xfff9d99a);
+        diamond(x+34,383,10,INK);
+        text(g.started?"Продолжить":"Начать путешествие",x+65,382,27,INK);
+        line(x+375,383,x+395,383,2,INK);
+        line(x+387,375,x+395,383,2,INK);line(x+387,391,x+395,383,2,INK);
+        zone(START,x+span/2,383,span/2,40);
+        if(g.started){
+            text("Уровень "+g.level()+"    /    "+Journey.NAMES[g.j.area],x,453,20,PAPER);
+            menuLine(NEW,"Новая игра",x,526,335);
+        }else text("12 школ магии     /     96 заклинаний",x,461,20,DIM);
+        menuLine(SETTINGS_BTN,"Настройки",x,595,335);
+        menuLine(HELP_BTN,"Управление",x,681,335);
+        rect(w-434,544,394,80,10,0xeb102431);
+        diamond(w-387,584,13,GOLD);diamond(w-387,584,7,INK);
+        text("Четыре короны",w-350,583,25,PAPER);
+        zone(Crowns.OPEN,w-237,584,197,40);
+        menuLine(Atlas.ARENA,"Турнир в Цитадели",w-402,681,347);
+    }
+    void menuLine(int action,String label,float left,float y,float width){
+        line(left,y-27,left+width,y-27,1,HALO);
+        text(label,left+4,y,23,PAPER);diamond(left+width-13,y,6,GOLD);
+        zone(action,left+width*.5f,y,width*.5f,31);
     }
     void close(float x,float y){
         circle(x,y,25,1,HALO);
@@ -193,9 +216,10 @@ abstract class Hud {
                 center(Duel.ATTACK[g.duel.move]+(g.duel.wind<.24f?"  ·  Блок!":""),mid,129,20,g.duel.wind<.24f?GOLD:RED);
                 bar(mid-124,143,248,progress,RED);
             }
-            center(focus.ritual>0?"Выйди из круга!":focus.wind>0?"Удар! Подними щит":g.j.foe(focus),mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
+            center(focus.broken>0?"Добивание  ·  Меч":focus.ritual>0?"Выйди из круга!":focus.wind>0?(focus.wind<.24f?"Парируй!":focus.pattern==1?"Выпад  ·  Уйди вбок":focus.pattern==2?"Сотрясение  ·  Прыжок":"Замах"):g.j.foe(focus),mid,181,20,focus.wind>0||focus.ritual>0?RED:PAPER);
             bar(mid-96,199,192,focus.hp/focus.maxHp(),RED);
             if(focus.plate>0)bar(mid-96,211,192,focus.plate/44,SEA);
+            if(focus.strain>0||focus.broken>0)bar(mid-96,222,192,focus.broken>0?focus.broken/1.67f:focus.strain/100,GOLD);
         }
         Blade sword=g.blade;
         if(sword.lastTime>0){

@@ -77,8 +77,59 @@ public final class Score {
             l[offset+i]+=v*env*left;r[offset+i]+=v*env*right;
         }
     }
+    // Battle variations retain each region's melodic intervals but change the meter,
+    // instrumentation, counterpoint and bass line. The final three are special scenes.
+    void encounter(int id){
+        int area=id-20;
+        song=SCORE[area%19].clone();
+        if(id==41){
+            song=SCORE[19].clone();
+            for(int i=0;i<32;i++){
+                double t=i*3.75;
+                int root=song[6+(i%8)]-7;
+                note(CELL,root,t,5,.11,-.31);
+                for(int j=0;j<6;j++)note(HARP,root+7+(j%3)*2,t+j*.625,2.1,.19,.37*wave(j/6.));
+                if(i%2==0)note(PIPE,7+song[14+(i/2)%8],t+.63,3.8,.12,.19);
+                if(i%4==3)note(BELL,14,t+1.875,3,.064,.48);
+            }
+            return;
+        }
+        int bars=id==39?80:id==40?72:52+area%6*4,beats=area%4==1?3:4;
+        double bar=120./bars,beat=bar/beats;
+        song[1]=area%2==0?1:3;song[0]-=3;
+        for(int i=0;i<bars;i++){
+            int root=song[6+(i+area)%8],motif=song[14+(i*3+area)%8];
+            if(root>3)root-=7;
+            double t=i*bar;
+            boolean rest=i>=bars/2&&i<bars/2+4;
+            int phrase=i%8;
+            note(CELL,root-7,t,bar*1.17,.23,-.25);
+            note(VIOL,root+4,t,bar*1.23,.135,.58);
+            if(phrase%2==0)note(HORN,root,t,bar*1.9,.18,-.34);
+            if(!rest){
+                for(int j=0;j<beats*2;j++){
+                    double onset=t+j*beat*.5;
+                    if(j==0||j==beats+1||j==beats*2-1&&phrase==7)
+                        note(DRUM,0,onset,.33,j==0?.45:.31,.01);
+                    if(j%2==1)note(SHAKER,0,onset,.14,.061,j%3==0?.46:-.46);
+                    int n=root+(j%4==1?4:j%4==3?7:0);
+                    note(j%2==0?HARP:CELL,n,onset,beat*.69,.185,.34*wave(j/4.));
+                }
+            }
+            int lead=rest?PIPE:area%3==1?HORN:area%3==2?VIOL:PIPE;
+            if(phrase<6){
+                note(lead,motif+7,t,beat*1.61,.15,-.08);
+                note(lead,motif+7+(phrase%2==0?2:-1),t+1.5*beat,beat*1.7,.135,.04);
+            }else{
+                note(BELL,root+14,t,bar*1.61,.083,.46);
+                note(HORN,root+7,t+beat,bar,.154,-.4);
+            }
+        }
+    }
     void render(int id,File dir)throws IOException{
-        Arrays.fill(l,0);Arrays.fill(r,0);song=SCORE[id];dice=new Random(731+id);bits=12347+id;
+        Arrays.fill(l,0);Arrays.fill(r,0);dice=new Random(731+id);bits=12347+id;
+        if(id>=20)encounter(id);else {
+        song=SCORE[id];
         int bars=song[2],beats=song[3],lead=song[4],drive=song[5];
         double bar=120./bars,beat=bar/beats;
         for(int k=0;k<bars;k++){
@@ -115,6 +166,7 @@ public final class Score {
                 if(section==2||section==4)note(lead==HARP?BELL:HARP,root+11,t+beat*1.45,beat*2,.09,.55);
             }else if(!finale)note(BELL,root+11,t,bar*1.3,.07,-.63);
         }
+        }
         // Stereo feedback paths plus filtered environmental noise.
         float a=0,b=0,c=0,d=0,wind=.006f+(id==18||id==8||id==1?.012f:0);
         float peak=0;
@@ -148,6 +200,6 @@ public final class Score {
     static void word(DataOutputStream out,int v)throws IOException{out.writeInt(Integer.reverseBytes(v));}
     public static void main(String[] args)throws Exception{
         File dir=new File(args[0],"score");dir.mkdirs();
-        Score score=new Score();for(int i=0;i<SCORE.length;i++)score.render(i,dir);
+        Score score=new Score();for(int i=0;i<42;i++)score.render(i,dir);
     }
 }

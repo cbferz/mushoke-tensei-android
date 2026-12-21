@@ -22,12 +22,12 @@ final class Grimoire {
         final float strength,radius,seconds;
         final boolean original;
         Spell(int id,String name,String text,int cost,Form form,float power,float radius,float seconds){
-            this.id=id;this.school=id/7;color=COLOR[school];
+            this.id=id;this.school=id>=84?id-84:id/7;color=COLOR[school];
             original=name.startsWith("*");this.name=original?name.substring(1):name;
             description=text;this.cost=cost;this.form=form;strength=power;this.radius=radius;this.seconds=seconds;
         }
     }
-    static final Spell[] ALL=new Spell[SCHOOL.length*7];
+    static final Spell[] ALL=new Spell[SCHOOL.length*8];
     private static int size;
     private static void add(String name,String text,int cost,Form form,float power,float radius,float seconds){
         ALL[size]=new Spell(size,name,text,cost,form,power,radius,seconds);size++;
@@ -128,6 +128,19 @@ final class Grimoire {
         add("Гравитация","Притяни врагов и спутай их движения.",31,Form.GRAVITY,1.3f,9,2);
         add("*Перелив маны","Ускоренное восстановление маны на 12 с.",15,Form.BLESS,0,0,12);
         add("*Остановка времени","На 6 секунд все противники замирают.",75,Form.EYE,0,0,6);
+        // A separate tail keeps all 84 original save IDs stable.
+        add("*След феникса","Взрыв оставляет огненный след на четыре секунды.",33,Form.BURST,1.37f,3.2f,4);
+        add("*Прилив жизни","Три струи. За каждое попадание верни 5 здоровья.",22,Form.SPRAY,.69f,3,6);
+        add("*Зубья кряжа","Каменные пики замедляют врагов и ломают стойку.",35,Form.FIELD,.44f,3.6f,4);
+        add("*Режущий шаг","Рывок и круговой удар в конце пути.",21,Form.BLINK,1.55f,3.4f,1);
+        add("*Полярная цепь","Лёд переходит на четыре цели. Мокрые мёрзнут дольше.",36,Form.CHAIN,.96f,4,1.42f);
+        add("*Второе дыхание","Верни здоровье и выносливость. Избыток лечения даёт щит.",29,Form.HEAL,31,0,3);
+        add("*Тихий колокол","Сними недуги и прерви замахи поблизости.",23,Form.DISRUPT,0,7,1.77f);
+        add("*Печать зари","Свет обжигает врагов. Удар мечом по ним лечит.",34,Form.NOVA,1.26f,5.6f,6);
+        add("*Шипы зеркала","Временный щит. Отражение заряжает силу клинка.",39,Form.SHIELD,0,0,4);
+        add("*Стая огоньков","Три духа преследуют врагов, меняя цель после удара.",32,Form.BLESS,.72f,13,7);
+        add("*Распад стихий","Сними горение, влагу и холод с цели. Каждое даёт урон.",28,Form.BURST,1.09f,4,0);
+        add("*Отзвук бездны","Взрыв повторяется через миг и стягивает врагов.",42,Form.BURST,1.43f,4.2f,1);
         if(size!=ALL.length)throw new IllegalStateException("Spell book layout");
     }
 }

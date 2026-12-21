@@ -38,8 +38,8 @@ android {
         applicationId = "com.cbferz.mushokutensei"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.9.1"
+        versionCode = 21
+        versionName = "2.0"
     }
     signingConfigs {
         if (canSign) create("release") {
@@ -51,7 +51,7 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            applicationIdSuffix = if (providers.gradleProperty("standalone").isPresent) ".steel.corona" else ".debug"
+            applicationIdSuffix = if (providers.gradleProperty("standalone").isPresent) ".steel.tempo" else ".debug"
             versionNameSuffix = "-debug"
         }
         getByName("release") {

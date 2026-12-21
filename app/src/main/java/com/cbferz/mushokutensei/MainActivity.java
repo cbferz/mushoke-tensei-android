@@ -201,7 +201,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
             requested=now;
             if(game.screen!=Game.Screen.PLAY){keys=0;keyboardCast=false;}
             if(game.dirty||game.started&&SystemClock.uptimeMillis()-savedAt>15000)save();
-            if(audio!=null){audio.enabled=game.sound;audio.music=game.music;audio.area=game.screen==Game.Screen.TITLE?19:game.j.area;if(game.sfx!=0){audio.effect=game.sfx;game.sfx=0;}}
+            if(audio!=null){audio.enabled=game.sound;audio.music=game.music;audio.area=game.musicTrack();if(game.sfx!=0){audio.effect=game.sfx;game.sfx=0;}}
             hud.invalidate();
         }
         surface.requestRender();

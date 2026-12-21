@@ -151,7 +151,7 @@ final class CampaignChecks {
         expect(g.realm.ruin[3]==0,"no single tap disaster");
         g.mana=g.health=100;Crowns.action(g,Crowns.ACT+8);
         expect(g.health==75&&g.mana==32&&g.realm.ruin[3]!=0,"meteor consequences");
-        g=play();g.j.go(CITY);g.x=21.9f;g.z=0;g.stickX=1;ticks(g,5);
+        g=play();g.j.go(CITY);g.x=21.9f;g.z=0;g.stickX=1;ticks(g,9);
         expect(g.j.area==CITY+1&&!g.blocked(g.x,g.z,.32f),"crossing");
         g=play();g.realm.startExam();g.realm.exam=2;
         g.action(CAST);ticks(g,48);g.battle.assign(1,14);g.battle.switchSlot(1);g.action(CAST);

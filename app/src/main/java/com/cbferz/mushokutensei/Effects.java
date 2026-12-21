@@ -25,12 +25,12 @@ final class Effects {
             }
         }
     }
-    static void regalia(Mesh m,Game g,boolean title){
-        if(!title&&g.j.first)return;
-        float t=g.skyTime,f=title?-.55f:g.facing,run=title?0:g.art.cloth;
-        if(!title&&g.battle.roll>0)return;
-        float low=title?0:g.j.crouch?.17f:run*.046f;
-        m.frame(title?1.69f:g.x,(title?0:g.y)-low,title?13:g.z,f,title?1:g.j.age<18?.95f:1.04f);
+    static void regalia(Mesh m,Game g,boolean title,Hero hero){
+        if(!title&&(g.j.first||g.battle.roll>0))return;
+        float t=g.skyTime,run=title?0:g.art.cloth;
+        int start=m.count;
+        m.reset();
+        // Author in metres at bind scale and attach all pieces to the animated chest.
         // A pleated travelling mantle. The lower rings trail the body in motion.
         int ink=g.art.cape!=0?Arts.DYE[g.art.cape]:g.battle.style==0?0x972332:g.battle.style==1?0x174571:0x155451;
         for(int i=0;i<10;i++){
@@ -38,8 +38,8 @@ final class Effects {
             for(int j=0;j<7;j++){
                 float a=j/7f,b=(j+1)/7f;
                 float r=.216f+.118f*a,q=.216f+.118f*b;
-                float z=-.179f-a*(.13f+run*.28f+.042f*sin(3*t+a*6));
-                float w=-.179f-b*(.13f+run*.28f+.042f*sin(3*t+b*6));
+                float z=-.179f-a*(.13f+run*.192f+.042f*sin(3*t+a*6));
+                float w=-.179f-b*(.13f+run*.192f+.042f*sin(3*t+b*6));
                 float y=1.332f-a*.91f,h=1.332f-b*.91f;
                 float dx=.022f*cos(i*2.7+t*.71),dz=.022f*cos((i+1)*2.7+t*.71);
                 float da=.064f*a*sin(t*2+a*3),db=.064f*b*sin(t*2+b*3);
@@ -63,6 +63,14 @@ final class Effects {
             m.beam(-.27f,1.34f,-.28f,-.49f,1.71f,-.26f,.034f,.038f,7,0x44291d);
             m.beam(-.47f,1.25f,-.276f,-.111f,1.477f,-.276f,.025f,.033f,6,0xe6bc71);
             m.oval(-.49f,1.71f,-.26f,.055f,.054f,.055f,7,0xe7b87a);
+        }
+        float[] pose=mul(hero.model,hero.chest);
+        java.nio.ByteBuffer buf=m.data;
+        for(int i=start*Mesh.BYTES;i<m.count*Mesh.BYTES;i+=Mesh.BYTES){
+            for(int j=0;j<=12;j+=12){
+                float x=buf.getFloat(i+j)/.104f,y=buf.getFloat(i+j+4)/.104f,z=buf.getFloat(i+j+8)/.104f;
+                for(int k=0;k<3;k++)buf.putFloat(i+j+k*4,pose[k]*x+pose[k+4]*y+pose[k+8]*z+(j==0?pose[k+12]:0));
+            }
         }
         m.reset();
     }
@@ -349,6 +357,25 @@ final class Effects {
         }
         for(Game.Fox f:g.foxes)if(f.hp>0&&len(f.x-g.x,f.z-g.z)<22){
             float y=m.floor(f.x,f.z)+f.lift;
+            if(f.wind>0&&f.tell>0){
+                float p=1-sat(f.wind/f.tell),a=f.heading;
+                m.frame(f.x,y+.048f,f.z,a,1);m.mat=EMBER;
+                int col=f.wind<.24f?0xffe083:0xff492b;
+                if(f.pattern==1){
+                    for(int s:Actors.SIDES)m.box(.79f*s,0,1.825f,.037f,.024f,3.65f,col);
+                    m.box(0,0,p*3.65f,1.61f,.026f,.089f,col);
+                }else{
+                    float r=f.pattern==2?2.78f:2.22f;
+                    int count=f.pattern==2?40:20;
+                    for(int i=0;i<count;i++){
+                        float u=(i-10)*TAU/40,v=u+TAU/40;
+                        m.beam(r*sin(u),0,r*cos(u),r*sin(v),0,r*cos(v),.026f,.026f,4,col);
+                    }
+                    m.ring(0,0,0,r*p,.041f,24,col);
+                }
+                m.reset();m.mat=GLOW;
+            }
+            if(f.mark>0||f.broken>0)m.ring(f.x,y+1.91f,f.z,.23f,.028f,16,f.broken>0?0xffca4e:0xf8f2ab);
             if(f.ritual>0){
                 if(g.j.free())m.ring(f.aimX,f.aimY+.06f,f.aimZ,1.86f,.07f,32,0xff4639);
                 glyph(m,f.aimX,f.aimZ,1.86f,t*1.85f,0xff4332,true);

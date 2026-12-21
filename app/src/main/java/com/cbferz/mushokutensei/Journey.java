@@ -133,12 +133,12 @@ final class Journey {
         if(solid(g.x,g.z,.32f)){g.x=0;g.z=id==HALL?4:13;}
         g.y=floor(g.x,g.z)+altitude;g.yaw=g.dy=g.pace=0;g.facing=PI;g.pitch=id==SKY||id==SONG?.06f:.16f;
         g.waypoint=false;g.talking=null;g.cast=g.castCd=0;tide=flow=ice=0;g.ward=id==DUEL?0:3;
-        g.fx.clear();
+        g.fx.clear();g.motion.reset();g.battleMusic=0;
         for(Bolt b:g.bolts)b.life=0;
         for(Spark p:g.sparks)p.life=0;
         Battle b=g.battle;for(Battle.Zone q:b.zones)q.life=0;
         for(Battle.Ray r:b.rays)r.life=0;
-        b.storm=b.roll=b.sealTime=b.combineLeft=0;
+        b.precision=b.mirror=b.echoDelay=b.spirits=b.storm=b.roll=b.sealTime=b.combineLeft=0;
         resetFoes();g.show(PLAY);g.dirty=true;
     }
     String foe(Fox f){

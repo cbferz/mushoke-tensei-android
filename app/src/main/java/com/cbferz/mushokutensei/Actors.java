@@ -243,6 +243,10 @@ final class Actors {
                 m.oval(u,g.y+.77f+.47f*sin(a*2+t),v,.046f,.153f,.049f,4,TEAL);
             }
         }
+        if(g.battle.spirits>0)for(int i=0;i<3;i++){
+            float a=3*t+TAU*i/3;m.mat=GLOW;
+            m.oval(g.x+cos(a),g.y+1.52f+.18f*sin(2*a),g.z+sin(a),.089f,.146f,.089f,7,Grimoire.COLOR[9]);
+        }
         if(g.detail)g.fx.particles(m);
         Effects.draw(m,g);
         if(g.weather==2&&g.j.area!=Journey.DEEP&&g.j.area!=Journey.HALL&&g.j.area!=Journey.RUINS&&g.j.area!=Reign.CRYPT&&g.j.area!=Reign.GAOL){

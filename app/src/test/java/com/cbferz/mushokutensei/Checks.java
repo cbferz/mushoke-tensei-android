@@ -113,10 +113,10 @@ public final class Checks {
     static void spells(){
         Set<String> names=new HashSet<>();
         Mesh mesh=new Mesh();
-        expect(Grimoire.ALL.length==84,"spell count");
+        expect(Grimoire.ALL.length==96,"spell count");
         for(int i=0;i<Grimoire.ALL.length;i++){
             Grimoire.Spell s=Grimoire.ALL[i];
-            expect(s!=null&&s.id==i&&s.school==i/7&&names.add(s.name),"stable, unique spell "+i);
+            expect(s!=null&&s.id==i&&s.school==(i<84?i/7:i-84)&&names.add(s.name),"stable, unique spell "+i);
             Game g=play();Battle b=g.battle;
             b.cursor=i;b.equip(3);g.mana=s.cost-1;g.action(CAST);
             expect(g.mana==s.cost-1&&b.practice[s.school]==0&&g.cast==0,"mana check "+s.name);
@@ -184,7 +184,7 @@ public final class Checks {
         Map<String,Object> m=Progress.encode(g);
         m.put("activeSpell",99);m.put("slot3",999);m.put("ally",2);m.put("style",-3);
         h=Progress.decode(m);
-        expect(h.battle.current().id==83&&h.battle.ally==-1&&h.battle.style==0,"corrupt loadout");
+        expect(h.battle.current().id==95&&h.battle.ally==-1&&h.battle.style==0,"corrupt loadout");
     }
     static void bookTouch(){
         Controls c=new Controls();Layout ui=new Layout();
@@ -195,7 +195,7 @@ public final class Checks {
             expect(g.waypoint&&g.screen==PLAY&&g.wz<0,"mark school mentor");
             ui.draw(g,w);c.down(g,ui,0,w-337,67);
             ui.draw(g,w);c.down(g,ui,0,x+143,602);ui.draw(g,w);c.down(g,ui,0,x+143,520);
-            ui.draw(g,w);c.down(g,ui,0,x+480,570);
+            ui.draw(g,w);c.down(g,ui,0,x+480,506);
             expect(g.battle.cursor==83,"last spell reachable");
             ui.draw(g,w);c.down(g,ui,0,x+990,589);
             expect(g.screen==PLAY&&g.battle.slots[3]==83,"slot assigned");
@@ -326,23 +326,65 @@ public final class Checks {
         if(!java.nio.file.Files.exists(p))p=java.nio.file.Paths.get("app").resolve(p);
         Hero hero=new Hero(java.nio.file.Files.readAllBytes(p));Game g=play();
         expect(Hero.region(8)==2&&Hero.region(9)==13&&Hero.region(13)==4&&Hero.region(14)==14,"independent ankles");
-        for(float speed:new float[]{1,1.35f}){
-            g.pace=speed;
-            for(int frame=0;frame<32;frame++){
-                g.stride=frame*Math3.TAU/32;hero.animate(g,false);
+        expect(Hero.region(10)==15&&Hero.region(15)==16,"independent toe joints");
+        for(float speed:new float[]{.44f,1,1.35f}){
+            g=play();g.stickY=Math.min(1,speed);g.sprint=speed>1;
+            int samples=0;float maxBend=0,slip=0,lastX=0,lastZ=0;
+            boolean planted=false;
+            for(int frame=0;frame<138;frame++){
+                ticks(g,1);hero.animate(g,false);
                 float[] a=hero.palette;
-                for(int side=0;side<2;side++){
-                    int thigh=(1+side*2)*16,shin=thigh+16,foot=(13+side)*16;
-                    float cos=a[thigh+5]*a[shin+5]+a[thigh+6]*a[shin+6];
-                    float transfer=Math3.sin(g.stride)*(side==0?1:-1);
-                    if(transfer>.99f)expect(cos<(speed>1?0:.45f),"swing flexion");
-                    if(transfer<=0){
-                        float sole=hero.model[13]+.104f*a[foot+13]-g.y;
-                        expect(Math.abs(sole)<.018f&&a[foot+5]>.999f,"flat planted foot");
-                    }
+                for(float value:a)if(!Float.isFinite(value))throw new AssertionError("invalid pose");
+                int thigh=16,shin=32;
+                float dot=a[thigh+4]*a[shin+4]+a[thigh+5]*a[shin+5]+a[thigh+6]*a[shin+6];
+                maxBend=Math.max(maxBend,(float)Math.acos(Math3.clamp(dot,-1,1)));
+                Motion.Foot f=g.motion.feet[0];
+                float[] leg=java.util.Arrays.copyOfRange(a,13*16,14*16);
+                float[] foot=Math3.mul(hero.model,Math3.mul(leg,Math3.at(.796f,1.142f,-.191f)));
+                boolean flat=frame>24&&f.support&&Math.abs(f.pitch)<.012f;
+                if(flat&&planted){
+                    float shift=Math3.len(foot[12]-lastX,foot[14]-lastZ);
+                    slip=Math.max(slip,shift);samples++;
                 }
+                lastX=foot[12];lastZ=foot[14];planted=flat;
+            }
+            expect(maxBend>(speed<1?.73f:1.04f),"swing flexion");
+            expect(samples>=3&&slip<.009f,"world foot lock "+speed+" "+samples+" "+slip);
+            g.stickY=0;ticks(g,48);
+            expect(g.motion.feet[0].support&&g.motion.feet[1].support&&g.pace==0,"feet settle");
+        }
+        g=play();g.stickY=1;ticks(g,1);expect(g.motion.speed<1,"accelerate from rest");
+        ticks(g,17);g.stickY=-1;ticks(g,1);expect(g.motion.vz<0,"brake before reversal");
+        g.j.go(Journey.DUEL);ticks(g,1);expect(g.motion.speed==0,"no velocity through portal");
+    }
+    static void tempest(){
+        for(int w:new int[]{1120,1280,1600}){
+            Game g=play();Controls c=new Controls();Layout ui=new Layout();ui.draw(g,w);
+            c.down(g,ui,0,154,490);c.down(g,ui,2,w/2f-140,645);
+            c.move(g,2,w/2f-140,481);c.move(g,2,w/2f-119,467);ticks(g,87);
+            expect(g.aim.held&&g.pace>.3f&&g.aim.precise(),"cast from belt in motion");
+            c.up(g,2);expect(g.battle.precision>0&&g.bolts[0].life>0&&g.blade.focus==9,"perfect release");
+            c.release(g);
+            for(int i=0;i<12;i++){
+                g.battle.assign(0,84+i);g.battle.switchSlot(0);g.battle.open();ui.draw(g,w);
+                expect(g.battle.page==i,"book follows new row");
+                c.down(g,ui,3,w/2f-55,562);
+                expect(g.battle.cursor==84+i,"master spell by touch");
+                ui.draw(g,w);c.down(g,ui,3,w/2f+293,586);
+                expect(g.screen==PLAY&&g.battle.slots[1]==84+i,"equip master spell");
             }
         }
+        Game g=play();Fox f=g.foxes[0];f.hp=700;
+        g.blade.pressure(f,64);g.blade.pressure(f,40);
+        expect(f.broken>0&&f.wind==0,"break stance");g.blade.hit(f,50,false);
+        expect(f.hp<600&&f.broken<=0,"finisher consumes opening");
+        g=play();g.battle.assign(0,93);g.action(CAST);expect(g.battle.spirits>0,"summon wisps");
+        g.j.go(Journey.DUEL);expect(g.battle.spirits==0,"clear wisps on travel");
+        g=play();f=g.foxes[0];f.x=g.x;f.z=g.z-3;f.species=1;ticks(g,2);
+        expect(f.wind>0&&f.pattern==1&&g.musicTrack()==20,"lunge warning");
+        g.stickX=1;ticks(g,44);expect(g.health==100,"sidestep lunge");
+        g=play();g.battle.assign(0,92);g.action(CAST);g.battle.incoming(g.foxes[0]);
+        expect(g.blade.focus==23&&g.health==100,"mirror shield");
     }
     static void geometry(){
         final int[] vertices={0};
@@ -509,7 +551,7 @@ public final class Checks {
         old=Progress.decode(m);expect(old.duel.level==3&&old.blade.rank==4&&old.blade.focus==0,"corrupt sword save");
     }
     public static void main(String[] args) throws java.io.IOException {
-        checks=0;radiance();map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
+        checks=0;tempest();radiance();map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
         System.out.println("Passed "+checks+" checks.");
     }
 }

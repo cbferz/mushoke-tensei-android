@@ -40,12 +40,15 @@ final class Game {
     Site focus,talking;
     static final class Fox {
         final float homeX,homeZ;
+        float strain,broken,mark,tell,heading,lockAge;
+        int pattern;
         float x,z,angle,hp=70,wait,wind,hurt,speed,wet,freeze,slow,burn,kx,kz;
         int species,extra;float lift,plate;boolean linked;float ritual,aimX,aimY,aimZ;
-        void resetStatus(){ritual=wet=freeze=slow=burn=kx=kz=0;}
+        void resetStatus(){pattern=0;strain=broken=mark=tell=heading=lockAge=0;ritual=wet=freeze=slow=burn=kx=kz=0;}
         float maxHp(){return 70+species*24+extra;}
         Fox(float[] p){x=homeX=p[0];z=homeZ=p[1];}
     }
+    final Motion motion=new Motion();
     final Pulse fx=new Pulse();
     static final class Bolt {float x,y,z,vx,vy,vz,life,power,speed,charge,size;int spin,coat=-1;boolean guided;Fox target;Grimoire.Spell spell;}
     static final class Spark {float x,y,z,vx,vy,vz,life;int color;}
@@ -168,19 +171,11 @@ final class Game {
         if(battle.roll>0)speed=0;else if(blade.held)speed*=.54f;
         if(realm.wet(x,z)&&realm.freeze<=0&&y<.1f)speed*=.55f;
         float vx=stickX*cos(yaw)+stickY*sin(yaw),vz=stickX*sin(yaw)-stickY*cos(yaw);
-        float xStart=x,zStart=z;float nx=x+vx*speed*dt,nz=z+vz*speed*dt;
-        if(!blocked(nx,z,.32f))x=nx;
-        if(!blocked(x,nz,.32f))z=nz;
+        motion.move(this,vx,vz,speed,dt);
         if(j.area==0)stepCrates(dt);
-        if(j.aerial()&&j.transport==0&&!aim.held)facing=PI-yaw;
-        float movement=len(vx,vz);
-        if(!(j.aerial()&&j.transport==0)&&!aim.held&&!blade.held&&movement>.02f&&cast<=0&&battle.roll<=0&&battle.slash<=0)facing=turn(facing,(float)Math.atan2(vx,vz),dt*14);
-        float travel=len(x-xStart,z-zStart);
-        float moving=Math.min(movement,travel/Math.max(.001f,speed*dt));
-        pace+=((battle.roll>0?0:moving)*(running?1.35f:1)-pace)*.17f;
-        if(battle.roll<=0)stride=(stride+travel*(running?2.92f:3.53f))%TAU;
         if(!j.free()){dy-=dt*16;y+=dy*dt;}float floor=floor(x,z);
         if(y<=floor){if(dy<-3)landed=.23f;y=floor;dy=0;}
+        motion.tick(this,dt);
         if(waypoint&&len(wx-x,wz-z)<2){waypoint=false;note("Отметка достигнута");}
         if(j.area==0)Guild.update(this,dt);
         updateFocus();fight(dt);
@@ -201,10 +196,24 @@ final class Game {
             c[2]*=.91f;c[3]*=.91f;
         }
     }
+    float battleMusic;
+    int musicTrack(){
+        if(screen==Screen.TITLE||screen==Screen.RESET||
+           (screen==Screen.HELP||screen==Screen.SETTINGS)&&origin==Screen.TITLE)return 19;
+        if(screen==Screen.DIALOG&&talking!=null&&talking.type==CAMP)return 41;
+        if(battleMusic>0){
+            if(health<26)return 40;
+            if(foxes.length>0&&foxes[0].hp>0&&j.boss(foxes[0])&&foxes[0].hp<foxes[0].maxHp()*.48f)return 39;
+            return 20+j.area;
+        }
+        return j.area;
+    }
     private void fight(float dt){
+        battleMusic-=dt;
         float enemyDt=battle.stop>0?0:battle.eye>0||j.slow>0?dt*.34f:dt;
         for(Fox f:foxes){
-            f.wait-=enemyDt;f.hurt-=dt;
+            f.wait-=enemyDt;f.hurt-=dt;f.mark-=dt;f.broken-=enemyDt;f.lockAge-=enemyDt;
+            if(f.lockAge<=0)f.strain=Math.max(0,f.strain-19*enemyDt);
             if(f.hp<=0){
                 if(j.area==0&&f.wait<=0){f.hp=f.maxHp();f.x=f.homeX;f.z=f.homeZ;f.wind=0;}
                 continue;
@@ -216,7 +225,8 @@ final class Game {
                 if(!blocked(ax,az,.32f)&&!battle.wall(ax,az)){f.x=ax;f.z=az;}
             }
             float d=len(f.x-x,f.z-z);
-            if(d>28||enemyDt==0||f.freeze>0){f.speed=0;continue;}
+            if(d<9&&(f.hp<f.maxHp()||d<5||f.wind>0||f.ritual>0))battleMusic=5;
+            if(d>28||enemyDt==0||f.freeze>0||f.broken>0){f.speed=0;continue;}
             if(j.area==Reign.COLLEGE&&(realm.exam!=3||realm.passed))continue;
             if(j.area==Reign.SIEGE&&realm.wonSiege)continue;
             if(duel.here()){duel.update(f,d,enemyDt);continue;}
@@ -227,19 +237,46 @@ final class Game {
                 if(j.area==Journey.SKY)f.lift=2.2f+1.2f*sin(time*1.6f);
                 if(f.hp<f.maxHp()*.48f){f.wait-=enemyDt*.9f;f.speed=3;}
             }
-            if(battle.ranged(f,d,enemyDt))continue;
+            if(f.wind<=0&&battle.ranged(f,d,enemyDt))continue;
             if(f.wind>0){
                 f.wind-=enemyDt;
+                // The attack direction is committed at the start of the telegraph.
+                f.angle=f.heading;
                 if(f.wind<=0){
-                    f.wait=1.25f;
-                    if(d<2.35f&&battle.clear(f.x,f.z,x,z)&&y-floor(x,z)<.85f&&hit<=0){
-                        battle.incoming(f);
+                    f.wait=f.pattern==2?1.72f:1.04f;
+                    float along=(x-f.x)*sin(f.angle)+(z-f.z)*cos(f.angle);
+                    boolean inside=f.pattern==1?along>0&&along<3.65f&&Math.abs((x-f.x)*cos(f.angle)-(z-f.z)*sin(f.angle))<.79f:
+                            f.pattern==2?d<2.78f:d<2.22f&&along>-.09f;
+                    if(f.pattern==1){
+                        for(int i=0;i<13;i++){
+                            float a=f.x+sin(f.angle)*.137f,c=f.z+cos(f.angle)*.137f;
+                            if(blocked(a,c,.32f)||battle.wall(a,c)||len(a-x,c-z)<.81f)break;
+                            f.x=a;f.z=c;
+                        }
+                    }
+                    if(f.pattern==2)fx.emit(Grimoire.EARTH,f.x,floor(f.x,f.z)+.38f,f.z,2.77f,.54f);
+                    if(inside&&battle.clear(f.x,f.z,x,z)&&y-floor(x,z)<.85f&&hit<=0)battle.incoming(f);
+                }
+            }else if(f.wait<=0&&(d<1.6f||f.species==1&&d<3.57f)){
+                f.pattern=f.species==1?1:j.boss(f)||f.plate>0?2:0;
+                f.heading=f.angle;f.wind=f.tell=f.pattern==1?.66f:f.pattern==2?.91f:.64f;
+            }else if(angry&&f.wait>0&&d<3.5f||d>1.3f&&len(tx-f.x,tz-f.z)>.1f){
+                float facing=f.angle;
+                if(angry&&!j.boss(f)){
+                    float side=sin(f.homeZ*4.83f+f.homeX)>.0f?1:-1;
+                    if(f.wait>0&&d<3.5f)facing+=side*(f.species>=2?2.36f:1.84f);
+                    else if(d>3&&d<8)facing+=side*(f.species==1?.58f:.21f);
+                }
+                f.speed=(angry?(j.boss(f)&&f.hp<f.maxHp()*.48f?3.7f:2.35f):.89f)*(f.slow>0?.23f:1);
+                float dx=sin(facing),dz=cos(facing);
+                if(angry)for(Fox other:foxes)if(other!=f&&other.hp>0){
+                    float gap=len(f.x-other.x,f.z-other.z);
+                    if(gap<1.15f&&gap>.01f){
+                        float repel=(1.15f-gap)/gap;dx+=(f.x-other.x)*repel;dz+=(f.z-other.z)*repel;
                     }
                 }
-            }else if(d<1.6f&&f.wait<=0)f.wind=.75f;
-            else if(d>1.3f&&len(tx-f.x,tz-f.z)>.1f){
-                f.speed=(angry?(j.boss(f)&&f.hp<f.maxHp()*.48f?3.7f:2.35f):.89f)*(f.slow>0?.23f:1);
-                float a=f.x+sin(f.angle)*f.speed*enemyDt,b=f.z+cos(f.angle)*f.speed*enemyDt;
+                float move=f.speed*enemyDt/Math.max(1,len(dx,dz));
+                float a=f.x+dx*move,b=f.z+dz*move;
                 if(!blocked(a,f.z,.32f)&&!battle.wall(a,f.z))f.x=a;
                 if(!blocked(f.x,b,.32f)&&!battle.wall(f.x,b))f.z=b;
             }
@@ -249,7 +286,7 @@ final class Game {
             if(battle.revive>0){battle.revive=0;health=80;ward=4;note("Второе сердце");return;}
             if(j.area==Reign.GAOL)realm.escape=true;
             if(j.area!=0)j.go(0);
-            x=0;z=13;y=floor(x,z);dy=0;health=100;mana=capacity();ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
+            motion.reset();x=0;z=13;y=floor(x,z);dy=0;health=100;mana=capacity();ward=5;gold=Math.max(0,gold-5);note("Возвращение к мосту  ·  потеряно до 5 монет");updateFocus();}
     }
     boolean obscured(float x,float y,float z){
         if(j.area!=0)return y<6&&j.solid(x,z,.1f);

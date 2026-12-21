@@ -88,9 +88,27 @@ final class Blade {
         }
     }
     float attack(){return g.art.strength()*(16+g.level()*2+g.power*3+rank*3)*(g.battle.bless>0?1.85f:1);}
+    void pressure(Fox f,float n){
+        if(f.hp<=0||f.broken>0||g.j.area==Reign.SIEGE&&f==g.foxes[0]&&g.realm.gate>0)return;
+        f.lockAge=1.48f;
+        f.strain+=n*(g.j.boss(f)?.63f:1);
+        if(f.strain>=100){
+            f.strain=0;f.broken=1.67f;f.wind=f.ritual=0;f.wait=1.91f;
+            if(g.duel.here())g.duel.wind=0;
+            g.fx.emit(GUARD,f.x,g.centre(f),f.z,1.93f,.52f);
+            g.note("Стойка сломана  ·  Ударь мечом");
+        }
+    }
     void hit(Fox f,float amount,boolean heavy){
         Battle b=g.battle;
         g.fx.emit(imbue>0?school:Grimoire.HOLY,f.x,g.centre(f),f.z,heavy?1.23f:.71f,heavy?.47f:.29f);
+        if(f.mark>0)b.heal(7);
+        if(f.broken>0){
+            f.broken=f.strain=0;
+            amount*=heavy?2.64f:2.08f;
+            focus=Math.min(100,focus+19);b.stamina=Math.min(100,b.stamina+16);
+            g.fx.emit(HOLY+12,f.x,g.centre(f),f.z,2.08f,.48f);g.note("Добивание");
+        }else pressure(f,heavy?63:b.chain==2?49:32);
         if(riposte>0){amount*=2.15f;riposte=0;g.note("Ответный удар");}
         if(imbue>0){
             amount*=1.24f;
@@ -121,9 +139,9 @@ final class Blade {
         }
         if(!held)return false;
         if(hold<=.24f&&b.stamina>=8){
-            g.fx.emit(Grimoire.GUARD,g.x,g.y+1,g.z,1.64f,.51f);
+            g.fx.emit(Grimoire.GUARD+12,g.x,g.y+1,g.z,1.64f,.51f);
             b.stamina=Math.min(100,b.stamina+18);focus=Math.min(100,focus+38);riposte=1.6f;
-            g.art.intercept(f);b.interrupt(f,1.15f);g.j.slow=.83f;g.sfx=9;shake=.12f;
+            pressure(f,64);g.art.intercept(f);b.interrupt(f,1.15f);g.j.slow=.83f;g.sfx=9;shake=.12f;
             g.burst(g.x,g.y+1,g.z,0xffe4a4);g.note("Парирование  ·  Отпусти меч");return true;
         }
         if(b.stamina>=15){

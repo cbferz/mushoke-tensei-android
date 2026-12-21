@@ -145,7 +145,7 @@ final class Arts {
         if(COST[left]>0)g.spend(COST[left]);cooldown=left==1?1.25f:5;echo=.62f;g.sfx=2;
         switch(left){
             case 1:
-                Spell s=ALL[b.slots[1]/7*7];
+                Spell s=ALL[ALL[b.slots[1]].school*7];
                 b.ray(g.x+.4f,g.y+1,g.z,f.x,g.centre(f),f.z,s.color);
                 b.impact(f,s,.84f);break;
             case 2:b.damage(f,13,0x67ffff);b.ray(f.x,g.centre(f),f.z,g.x,g.y+1,g.z,0x67ffff);
@@ -174,9 +174,5 @@ final class Arts {
         }
         velocity+=(g.pace-cloth)*dt*52-velocity*dt*9;cloth+=velocity*dt;
         for(float[] p:steps)p[3]-=dt;
-        if(!g.detail||g.j.free()||g.y>g.floor(g.x,g.z)+.07f||g.pace<.27f)return;
-        float[] prev=steps[(foot+21)%22];
-        if(prev[3]>0&&len(g.x-prev[0],g.z-prev[1])<.77f)return;
-        float[] p=steps[foot++%22];p[0]=g.x;p[1]=g.z;p[2]=g.facing;p[3]=7;p[4]=foot%2==0?-.11f:.11f;
     }
 }

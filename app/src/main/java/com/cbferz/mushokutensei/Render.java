@@ -75,12 +75,12 @@ final class Render {
         glGenTextures(1,id,0);glActiveTexture(GL_TEXTURE0+7);
         glBindTexture(GL_TEXTURE_2D_ARRAY,id[0]);
         ByteBuffer pixels=null;int side=0;
-        for(int bank=0;bank<3;bank++)for(int band=0;band<8;band++){
+        for(int bank=0;bank<6;bank++)for(int band=0;band<8;band++){
             byte[] data=src.read("flares/"+bank+"_"+band+".flare");
             if(pixels==null){
                 side=(int)Math.sqrt(data.length/32);
                 pixels=Hero.direct(data.length);
-                glTexStorage3D(GL_TEXTURE_2D_ARRAY,1,GL_RGBA8,side*8,side*8,3);
+                glTexStorage3D(GL_TEXTURE_2D_ARRAY,1,GL_RGBA8,side*8,side*8,6);
             }
             if(data.length!=side*side*32)throw new IOException("Invalid elemental mask");
             pixels.clear();pixels.put(data);pixels.flip();
@@ -93,7 +93,7 @@ final class Render {
     void flare(int school,float x,float y,float z,float radius,float t,float gain){
         float dist=len(len(x-eyeX,z-eyeZ),y-eyeY);
         if(dist<.42f||dist>64)return;
-        int color=Grimoire.COLOR[school];
+        int color=Grimoire.COLOR[school%12];
         pulse.vec("tint",(color>>16&255)/255f,(color>>8&255)/255f,(color&255)/255f);
         pulse.value("school",school);pulse.value("gain",gain*sat((dist-.42f)*1.12f));
         pulse.vec("center",x,y,z);
@@ -107,10 +107,10 @@ final class Render {
         for(Pulse.Mark p:game.fx.marks)if(p.age<p.life)
             flare(p.school,p.x,p.y,p.z,p.radius,p.age/p.life,.91f);
         for(Game.Bolt b:game.bolts)if(b.life>0)
-            flare(b.spell.school,b.x,b.y,b.z,.64f+b.charge*.7f,.21f+.12f*sin(game.time*13),.79f);
+            flare(b.spell.school+(b.spell.id>=84?12:0),b.x,b.y,b.z,.64f+b.charge*.7f,.21f+.12f*sin(game.time*13),.79f);
         if(game.aim.held){
             float q=game.aim.charge();
-            flare(game.battle.current().school,hero.hand[12],hero.hand[13],hero.hand[14],
+            flare(game.battle.current().school+(game.battle.current().id>=84||game.aim.precise()?12:0),hero.hand[12],hero.hand[13],hero.hand[14],
                   .43f+.59f*q,.32f+.17f*sin(game.time*6),.48f+q*.4f);
         }
         glDisable(GL_BLEND);glDepthMask(true);
@@ -340,7 +340,7 @@ final class Render {
         draw(stream,dynamic.count);
         if(!title&&!z&&game.j.first&&game.screen!=Game.Screen.DIALOG)return;
         Program p=z?heroDepth:avatar;prepare(p,game,z);
-        p.matrix("model",hero.model);glUniformMatrix4fv(p.loc("bones[0]"),15,false,hero.palette,0);
+        p.matrix("model",hero.model);glUniformMatrix4fv(p.loc("bones[0]"),Hero.BONES,false,hero.palette,0);
         glBindBuffer(GL_ARRAY_BUFFER,names[3]);
         glEnableVertexAttribArray(3);glEnableVertexAttribArray(4);
         glVertexAttribPointer(0,3,GL_FLOAT,false,Hero.STRIDE,0);
@@ -353,7 +353,7 @@ final class Render {
     }
     void frame(Game game){
         camera(game);hero.animate(game,title);dynamic.clear();
-        Actors.build(dynamic,game,title);Effects.regalia(dynamic,game,title);if(!title){Effects.sword(dynamic,game,hero);Effects.charge(dynamic,game,hero);}buffer(dynamic,stream,GL_STREAM_DRAW);
+        Actors.build(dynamic,game,title);Effects.regalia(dynamic,game,title,hero);if(!title){Effects.sword(dynamic,game,hero);Effects.charge(dynamic,game,hero);}buffer(dynamic,stream,GL_STREAM_DRAW);
         if(game.detail){
             glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glBindFramebuffer(GL_FRAMEBUFFER,names[2]);
             glClear(GL_DEPTH_BUFFER_BIT);glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.5f,2);

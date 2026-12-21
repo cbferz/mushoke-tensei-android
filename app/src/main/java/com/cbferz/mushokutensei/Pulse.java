@@ -21,7 +21,7 @@ final class Pulse {
         m.mat=Mesh.EMBER;
         for(Mark p:marks)if(p.age<p.life){
             float t=p.age/p.life,r=p.radius*(.16f+.79f*ease(t)),w=.038f*(1-t);
-            int color=Grimoire.COLOR[p.school];
+            int color=Grimoire.COLOR[p.school%12];
             for(int i=0;i<12;i++){
                 float a=i*2.39996f+p.school+t*.56f;
                 float u=cos(a),v=sin(a),h=.21f+.058f*i;

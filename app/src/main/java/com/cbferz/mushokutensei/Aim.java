@@ -66,6 +66,7 @@ final class Aim {
         int base=g.battle.cost(g.battle.current());
         return Math.min(sat((time-.12f)/(FULL-.12f)),sat(((int)g.mana-base)/(float)base));
     }
+    boolean precise(){return time>=1.35f&&time<=1.59f&&charge()>.64f;}
     int price(){int base=g.battle.cost(g.battle.current());return base+Math.round(base*charge());}
     boolean aimed(){
         switch(g.battle.current().form){

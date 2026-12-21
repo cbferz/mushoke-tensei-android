@@ -69,7 +69,7 @@ final class Book {
         h.close(x+1016,76);
         if(b.swords){swords(h,g,x);return;}
         if(b.mixes){mixes(h,g,x);return;}
-        h.center("12 школ  ·  84 заклинания",x+831,78,19,DIM);
+        h.center("12 школ  ·  96 заклинаний",x+831,78,19,DIM);
         int startSchool=b.page/6*6;
         for(int i=0;i<6;i++){
             int school=startSchool+i,color=0xff000000|COLOR[school];float y=180+68*i;
@@ -83,16 +83,16 @@ final class Book {
         h.btn(NEXT,startSchool==0?"Школы  7–12  ›":"‹  Школы  1–6",x+143,602,232,false);
         h.line(x+278,151,x+278,654,1,0x48488388);
         Spell chosen=ALL[b.cursor];int tint=0xff000000|chosen.color;
-        for(int i=0;i<7;i++){
-            int index=b.page*7+i;Spell s=ALL[index];float y=180+65*i;
-            if(index==b.cursor)h.rect(x+297,y-29,367,58,9,SELECT);
-            else if(i!=6)h.line(x+308,y+33,x+649,y+33,1,0x33488388);
+        for(int i=0;i<8;i++){
+            int index=i==7?84+b.page:b.page*7+i;Spell s=ALL[index];float y=170+56*i;
+            if(index==b.cursor)h.rect(x+297,y-25,367,50,9,SELECT);
+            else if(i!=7)h.line(x+308,y+28,x+649,y+28,1,0x33488388);
             boolean on=false;for(int slot:b.slots)if(index==slot)on=true;
             if(on)h.diamond(x+314,y,5,GOLD);
             float font=h.measure(s.name,21)>270?18:21;
-            h.text(s.name,x+329,y,font,index==b.cursor?tint:PAPER);
+            h.text(s.name,x+329,y,font,index==b.cursor?tint:i==7?GOLD:PAPER);
             h.center(""+b.cost(s),x+632,y,19,SEA);
-            h.zone(SPELL_ID+i,x+480,y,183,31);
+            h.zone(SPELL_ID+i,x+480,y,183,27);
         }
         h.line(x+683,151,x+683,654,1,0x48488388);
         int rank=b.rank(b.page),xp=b.practice[b.page];
@@ -108,7 +108,7 @@ final class Book {
         for(int i=0;i<4;i++){
             float u=cx+(i-1.5f)*81;
             h.rect(u-35,541,70,94,10,b.slots[i]==b.cursor?SELECT:0xff1d3848);
-            rune(h,b.slots[i]/7,u,571,1.07f,0xff000000|ALL[b.slots[i]].color);
+            rune(h,ALL[b.slots[i]].school,u,571,1.07f,0xff000000|ALL[b.slots[i]].color);
             h.center(ROMAN[i],u,610,18,b.active==i?GOLD:PAPER);
             h.zone(SLOT_ID+i,u,589,38,53);
         }
@@ -162,38 +162,28 @@ final class Book {
         float extent=spacing*1.5f+48;
         int price=aim.held?aim.price():b.cost(s);
         boolean enough=g.mana>=price,ready=g.castCd<=0&&enough;
-        // The entire lower row is one slide target, with enough space for both thumbs.
-        h.rect(x-extent-3,588,extent*2+6,119,38,0xc006101a);
-        h.rect(x-extent,591,extent*2,113,36,0xe0141e2d);
-        h.line(x-extent+26,593,x+extent-26,593,1,HALO);
-        h.line(x-extent+27,702,x+extent-27,702,1,HALO);
-        float span=clamp(h.measure(s.name,20)+84,198,extent*2-24);
-        h.rect(x-span/2,545,span,44,21,0xee0b1420);
-        h.diamond(x-span/2+17,567,5,c);h.diamond(x+span/2-17,567,5,c);
-        Crowns.fit(h,s.name,x,567,span-54,21,PAPER);
+        // A shared touch strip. A flick toward the scene transfers the pointer to Aim.
+        h.rect(x-extent,573,extent*2,134,17,0xe90a141e);
+        h.line(x-extent+16,574,x+extent-16,574,1,HALO);
+        h.diamond(x-extent+20,593,5,c);h.diamond(x+extent-20,593,5,c);
+        Crowns.fit(h,s.name,x,593,extent*2-62,21,PAPER);
         for(int i=0;i<4;i++){
             boolean active=i==b.active;
             Spell item=g.j.forge.slot==i?g.j.forge.spell:ALL[b.slots[i]];
             int cost=active?price:b.cost(item),col=0xff000000|item.color;
-            float u=x+(i-1.5f)*spacing,cy=active?631:636,r=active?36:31;
-            h.circle(u,cy,r+7,0,0xff09101c);
-            if(active)h.circle(u,cy,r+6,4,(col&0xffffff)|0x7d000000);
-            h.circle(u,cy,r+3,active?2.8f:1.6f,active?col:0xff967a50);
+            float u=x+(i-1.5f)*spacing,cy=646,r=active?31:26,l=u-spacing*.5f+3;
+            h.rect(l,610,spacing-6,90,9,active?col:0xff2e4051);
+            h.rect(l+2,612,spacing-10,86,8,active?0xff1a3140:0xff111e2a);
             h.element(item.school,u,cy,r);
-            if(g.mana<cost)h.circle(u,cy,r,0,0x99091220);
-            if(g.castCd>0){
-                h.circle(u,cy,r,0,0x77091622);
-                h.arc(u,cy,r+2,1-sat(g.castCd/b.cooldownLength),3,0xffe6d09b);
-            }
-            if(active&&aim.held)h.arc(u,cy,r+7,aim.charge(),4,PAPER);
-            if(active){h.diamond(u,cy-r-5,5,GOLD);h.line(u-21,699,u+21,699,3,col);}
-            h.circle(u-28,cy-23,12,0,0xff101823);
-            h.circle(u-28,cy-23,12,1,active?GOLD:HALO);
-            h.center(ROMAN[i],u-28,cy-23,13,active?GOLD:PAPER);
-            h.diamond(u-14,685,4.6f,g.mana<cost?RED:SEA);
-            h.center(""+cost,u+6,685,18,g.mana<cost?RED:active?PAPER:DIM);
-            if(g.j.forge.slot==i)h.diamond(u+28,cy-23,7,GOLD);
-            h.zone(QUICK+i,u,647,spacing*.5f,56);
+            h.text(ROMAN[i],l+6,625,13,active?GOLD:DIM);
+            if(cost>g.mana||g.castCd>0)h.circle(u,cy,r,0,0xaa081523);
+            if(g.castCd>0)h.arc(u,cy,r+1,1-sat(g.castCd/b.cooldownLength),3,GOLD);
+            if(active&&aim.held)h.arc(u,cy,r+1,aim.charge(),3,aim.precise()?GOLD:PAPER);
+            if(active)h.diamond(u,611,5,col);
+            if(item.id>=84||g.j.forge.slot==i)h.diamond(u+spacing*.5f-15,625,5,GOLD);
+            h.diamond(u-17,687,4,g.mana<cost?RED:SEA);
+            h.center(""+cost,u+5,687,17,g.mana<cost?RED:active?PAPER:DIM);
+            h.zone(QUICK+i,u,653,spacing*.5f,50);
         }
         float a=w-122,y=565;
         h.circle(a,y,69,0,0xeb09101c);h.circle(a,y,66,2,ready?c:DIM);
@@ -211,9 +201,10 @@ final class Book {
             h.rect(57,256,194,61,23,GLASS);h.center("Отменить",154,286,22,PAPER);
             h.zone(CANCEL,154,286,97,35);
             h.rect(x-147,475,294,60,15,DARK);
-            h.bar(x-126,515,252,q,c);
-            String state=!enough?"Мало маны":g.castCd>0?"Откат":q>=1?"Полный заряд":"Заряд  "+Math.round(q*100)+"%";
-            h.center(state+"   ·   "+price+" маны",x,496,19,ready?PAPER:RED);
+            h.bar(x-126,515,252,q,aim.precise()?GOLD:c);
+            h.line(x+39,512,x+39,529,3,GOLD);h.line(x+71,512,x+71,529,3,GOLD);
+            String state=!enough?"Мало маны":g.castCd>0?"Откат":aim.precise()?"Отпусти!  +24%":q>=1?"Полный заряд":"Заряд  "+Math.round(q*100)+"%";
+            h.center(state+"   ·   "+price+" маны",x,496,19,!ready?RED:aim.precise()?GOLD:PAPER);
             if(aim.aimed()&&(aim.manual||aim.time>.16f)){
                 float u=x+aim.reticleX*x,v=360+aim.reticleY*h.logicalHeight*.5f;
                 int tint=aim.hit!=null||aim.target>=0?0xffff8c68:0xfffaffef;
@@ -226,12 +217,15 @@ final class Book {
                 }
             }
         }
+        if(b.precision>0)h.center("Точный каст   +24%",x,546,21,GOLD);
+        if(b.slashCd>0)h.arc(w-246,488,49,1-sat(b.slashCd/.73f),3,GOLD);
+        else if(g.blade.riposte>0)h.arc(w-246,488,49,sat(g.blade.riposte/1.6f),4,SEA);
         h.circle(w-246,488,43,0,GLASS);h.circle(w-246,488,43,g.blade.held?5:2,0xff000000|g.blade.tint());blade(h,w-246,488,b.slashCd>0?DIM:0xff000000|g.blade.tint());h.zone(Game.MELEE,w-246,488,48,48);
         h.orb(Game.ROLL,9,w-166,380,36,SEA,b.rollCd<=0&&b.stamina>=22);
         h.bar(129,103,146,b.stamina/100,0xfff2c160);
         if(b.combineLeft>0&&b.previousSchool>=0){
             int element=0xff000000|COLOR[b.previousSchool];
-            h.rect(x-81,581,162,4,2,INK);h.rect(x-81,581,162*sat(b.combineLeft/3.25f),4,2,element);
+            h.rect(x-81,567,162,4,2,INK);h.rect(x-81,567,162*sat(b.combineLeft/3.25f),4,2,element);
         }
         String effect=b.stop>0?"Остановка времени":b.eye>0?"Предвидение":b.poison>0?"Яд":b.chill>0?"Озноб":b.scorch>0?"Ожог":
                 b.regen>0?"Исцеление":b.revive>0?"Второе сердце":b.haste>0?"Попутный ветер":b.immune>0?"Иммунитет":

@@ -28,6 +28,9 @@ final class Controls {
         g.autoRun=d>=95;g.stickX=a*v;g.stickY=b*v;
     }
     void move(Game g,int id,float x,float y){
+        if(id==strip&&g.screen==PLAY&&y<525&&magic<0&&!g.blade.held){
+            strip=-1;magic=id;g.aim.start(x,y);return;
+        }
         if(id==strip&&g.screen==PLAY&&y>544){
             int slot=(int)clamp((float)Math.floor((x-stripMid)/stripSpace+2),0,3);
             if(slot!=g.battle.active){g.battle.switchSlot(slot);stripStart=g.time;}
@@ -81,7 +84,7 @@ final class Controls {
             if(action>=Book.PAIR_ID){int pair=action-Book.PAIR_ID;b.prepare(pair/4,pair%4);}
             else if(action>=Book.STYLE_ID){b.style=action-Book.STYLE_ID;g.dirty=true;g.show(PLAY);g.note(Battle.STYLES[b.style]);}
             else if(action>=Book.SLOT_ID)b.equip(action-Book.SLOT_ID);
-            else if(action>=Book.SPELL_ID)b.cursor=b.page*7+action-Book.SPELL_ID;
+            else if(action>=Book.SPELL_ID)b.cursor=action==Book.SPELL_ID+7?84+b.page:b.page*7+action-Book.SPELL_ID;
             else if(action>=Book.SCHOOL_ID){b.page=action-Book.SCHOOL_ID;b.cursor=b.page*7;}
             else if(action==Book.GUIDE)Guild.locate(g,b.page);
             else if(action==Book.NEXT){b.page=b.page<6?6:0;b.cursor=b.page*7;}
