@@ -23,3 +23,14 @@ A debug package uses the runner's debug key. A build from another machine can ha
 Run `gradle --no-daemon -Pstandalone :app:assembleDebug` to generate 42 stereo PCM tracks and 24 animated 256 px masks with the JDK in use. Allow at least 6 GB of free space for intermediates. Each track streams from an uncompressed asset descriptor. The GPU receives six RGBA8 array layers via 2 MiB strips. A build without the property uses 64 px masks and a small synthesized soundtrack. Both variants include the same models, game rules and controls.
 
 The pre-baked models are checked in. To rebuild them with Blender, fetch the two upstream sources named in the character credits file and run the command in `scripts/bake_cast.py` from the repository root.
+
+### Low-bandwidth transfer for the full debug build
+
+The normal Android download is still the APK in `aether-steel-parallel`. For development machines with limited transfer size, the optional `aether-score-transfer` artifact omits the reproducible WAV data. Extract `valley.avpack` and use the exact source revision of the run with JDK 17 and Python 3.9 or later.
+
+```sh
+java scripts/Score.java build/media
+python3 scripts/transfer.py valley.avpack valley.apk --score build/media/score
+```
+
+The transfer script restores the WAV bytes in place and checks the SHA-256 of the entire result before saving. Compare the digest with the full APK digest in the build log. The CI job also verifies all 48 full-resolution strips, 42 audio tracks, the 1 GiB minimum and a byte-for-byte round trip.

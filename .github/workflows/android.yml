@@ -75,6 +75,22 @@ jobs:
           sha256sum "$apk"
           grep -q 'com.cbferz.mushokutensei.steel' app/build/outputs/apk/debug/output-metadata.json
 
+      - name: Check full offline assets and verify lossless transfer
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/transfer.py "$apk" valley.avpack
+          python3 scripts/transfer.py valley.avpack restored.apk --score app/build/generated/valley/full/score
+          cmp "$apk" restored.apk
+
+      - name: Upload compact transfer for local score generation
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-score-transfer
+          path: valley.avpack
+          if-no-files-found: error
+          retention-days: 2
+
       - name: Upload parallel install
         uses: actions/upload-artifact@v4
         with:
