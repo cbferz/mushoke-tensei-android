@@ -22,9 +22,16 @@ final class CanvasHud extends Hud {
         paint.setStrokeWidth(width);paint.setColor(color);
         canvas.drawArc(x-r,y-r,x+r,y+r,-90,360*progress,false,paint);
     }
-    final Bitmap[] covers=new Bitmap[4];
+    final Bitmap[] covers=new Bitmap[5];
     void art(int i,float x,float y,float w,float h){
-        Bitmap b=covers[i];if(b==null)return;
+        Bitmap b=covers[Math.min(i,4)];if(b==null)return;
+        if(i>=4){
+            int u=(i-4)%2*b.getWidth()/2,v=(i-4)/2*b.getHeight()/2;
+            tile.set(u+2,v+2,u+b.getWidth()/2-2,v+b.getHeight()/2-2);
+            target.set(x,y,x+w,y+h);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xffffffff);paint.setFilterBitmap(true);
+            canvas.drawBitmap(b,tile,target,paint);return;
+        }
         float scale=Math.max(w/b.getWidth(),h/b.getHeight());
         float dx=(b.getWidth()*scale-w)*.5f,dy=(b.getHeight()*scale-h)*.5f;
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xffffffff);paint.setFilterBitmap(true);

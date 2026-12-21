@@ -200,6 +200,15 @@ public final class Score {
     static void word(DataOutputStream out,int v)throws IOException{out.writeInt(Integer.reverseBytes(v));}
     public static void main(String[] args)throws Exception{
         File dir=new File(args[0],"score");dir.mkdirs();
-        Score score=new Score();for(int i=0;i<42;i++)score.render(i,dir);
+        boolean encode=args.length>1&&args[1].equals("--ogg");
+        Score score=new Score();
+        for(int i=0;i<42;i++){
+            score.render(i,dir);
+            if(!encode)continue;
+            File wav=new File(dir,i+".wav"),ogg=new File(dir,i+".ogg");
+            Process p=new ProcessBuilder("ffmpeg","-v","error","-nostdin","-y","-i",wav.getAbsolutePath(),
+                "-ar","32000","-ac","2","-c:a","libvorbis","-q:a","1.5",ogg.getAbsolutePath()).inheritIO().start();
+            if(p.waitFor()!=0||ogg.length()<16384||!wav.delete())throw new IOException("Unable to encode cue "+i);
+        }
     }
 }

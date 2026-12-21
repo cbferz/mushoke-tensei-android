@@ -7,7 +7,7 @@ import static com.cbferz.mushokutensei.Progress.*;
 final class Ledger {
     static void write(Game g,Map<String,Object> m){
         Journey j=g.j;
-        m.put("area",j.area);Chronicle.write(g,m);
+        m.put("area",j.area);g.gates.write(m);Chronicle.write(g,m);
         m.put("tournament",g.duel.level);m.put("trophies",g.duel.wins);
         m.put("blade",g.blade.rank);m.put("focus",g.blade.focus);
         m.put("j.depth",j.depth);
@@ -64,7 +64,8 @@ final class Ledger {
     }
     static void read(Game g,Map<String,?> m){
         Journey j=g.j;
-        int area=(int)num(m,"area",0,0,Reign.SEA);
+        g.gates.load(m);
+        int area=num(m,"area",0,0,999999)==Gates.AREA?Gates.AREA:(int)num(m,"area",0,0,Reign.SEA);
         g.duel.level=(int)num(m,"tournament",0,0,3);g.duel.wins=amount(m,"trophies",0);
         g.blade.rank=(int)num(m,"blade",0,0,4);g.blade.focus=num(m,"focus",0,0,100);
         j.depth=(int)num(m,"j.depth",j.depth,1,3);
@@ -127,12 +128,13 @@ final class Ledger {
             float yaw=g.yaw,pitch=g.pitch,alt=j.altitude;
             boolean first=j.first,flight=j.flight,started=g.started;int mount=j.transport;
             g.x=j.returnX;g.z=j.returnZ;j.go(area);Chronicle.resume(g,m);
-            j.flight=flight&&(!g.realm.here()||g.realm.city())&&area!=Journey.DUEL&&area!=Journey.HALL&&area!=Journey.RUINS;j.altitude=alt;j.first=first;j.transport=mount;
+            j.flight=flight&&area!=Gates.AREA&&(!g.realm.here()||g.realm.city())&&area!=Journey.DUEL&&area!=Journey.HALL&&area!=Journey.RUINS;j.altitude=alt;j.first=first;j.transport=mount;
             float a=num(m,"x",g.x,-54,54),b=num(m,"z",g.z,-54,54);
             if(!j.solid(a,b,.32f)){g.x=a;g.z=b;}
             for(int i=0;i<g.foxes.length;i++){
                 Game.Fox f=g.foxes[i];f.hp=num(m,"expHp"+i,f.hp,0,f.maxHp());
             }
+            g.gates.resume(m);
             g.yaw=yaw;g.pitch=pitch;g.facing=Math3.PI-yaw;
             g.started=started;g.screen=Game.Screen.TITLE;g.dirty=false;
         }

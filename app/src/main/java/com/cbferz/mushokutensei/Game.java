@@ -5,13 +5,14 @@ import static com.cbferz.mushokutensei.Valley.*;
 
 /** Fixed-step simulation. Mutations from the activity and GL thread use the same lock. */
 final class Game {
-    enum Screen { TITLE, PLAY, PAUSE, BAG, MAP, DIALOG, SETTINGS, HELP, RESET, BOOK, ATLAS, SUCCESSION, LOAD, CROWNS }
+    enum Screen { TITLE, PLAY, PAUSE, BAG, MAP, DIALOG, SETTINGS, HELP, RESET, BOOK, ATLAS, SUCCESSION, LOAD, CROWNS, GATES }
     static final int CAST=1, WARD=2, JUMP=3, TAKE=4, DRINK=5, BREW=6, UPGRADE=7, BUY=8, SELL=9, REST=10, ROLL=11, MELEE=12;
     static final String[] WEATHER={"Ясно","Туман","Дождь","Облачно"};
     static final float STEP=1/60f;
     final Valley world=new Valley();
     final Blade blade=new Blade(this);
     final Duel duel=new Duel(this);
+    final Gates gates=new Gates(this);
     final Journey j=new Journey(this);
     final Reign realm=new Reign(this);
     final Arts art=new Arts(this);
@@ -79,6 +80,7 @@ final class Game {
     }
     void back(){
         switch(screen){
+            case GATES:gates.close();break;
             case PLAY:show(Screen.PAUSE);break;
             case SETTINGS:case HELP:show(origin);break;
             case SUCCESSION:case LOAD:show(Screen.ATLAS);break;
@@ -178,7 +180,7 @@ final class Game {
         motion.tick(this,dt);
         if(waypoint&&len(wx-x,wz-z)<2){waypoint=false;note("Отметка достигнута");}
         if(j.area==0)Guild.update(this,dt);
-        updateFocus();fight(dt);
+        updateFocus();fight(dt);gates.tick(dt);
         for(Spark p:sparks)if(p.life>0){
             p.life-=dt;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;p.vy-=dt*6;
         }
@@ -201,6 +203,7 @@ final class Game {
         if(screen==Screen.TITLE||screen==Screen.RESET||
            (screen==Screen.HELP||screen==Screen.SETTINGS)&&origin==Screen.TITLE)return 19;
         if(screen==Screen.DIALOG&&talking!=null&&talking.type==CAMP)return 41;
+        if(gates.here())return (battleMusic>0?20:0)+newGateTrack();
         if(battleMusic>0){
             if(health<26)return 40;
             if(foxes.length>0&&foxes[0].hp>0&&j.boss(foxes[0])&&foxes[0].hp<foxes[0].maxHp()*.48f)return 39;
@@ -208,6 +211,7 @@ final class Game {
         }
         return j.area;
     }
+    private int newGateTrack(){return gates.zone()==0?11:gates.zone()==1?8:gates.zone()==2?7:13;}
     private void fight(float dt){
         battleMusic-=dt;
         float enemyDt=battle.stop>0?0:battle.eye>0||j.slow>0?dt*.34f:dt;
@@ -230,7 +234,7 @@ final class Game {
             if(j.area==Reign.COLLEGE&&(realm.exam!=3||realm.passed))continue;
             if(j.area==Reign.SIEGE&&realm.wonSiege)continue;
             if(duel.here()){duel.update(f,d,enemyDt);continue;}
-            boolean angry=d<10||f.hp<f.maxHp();
+            boolean angry=d<(gates.here()?13:10)||f.hp<f.maxHp();
             float tx=angry?x:f.homeX+sin(time*.43+f.homeZ)*2,tz=angry?z:f.homeZ+cos(time*.43+f.homeZ)*2;
             f.angle=(float)Math.atan2(tx-f.x,tz-f.z);f.speed=0;
             if(j.boss(f)){

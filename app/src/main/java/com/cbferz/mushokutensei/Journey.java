@@ -8,7 +8,7 @@ import static com.cbferz.mushokutensei.Game.Screen.*;
 /** Separate world instances share the hero, loadout and calendar. */
 final class Journey {
     static final int SKY=1,DEEP=2,SONG=3,LAND=4,RUINS=5,HALL=6,SAND=7,ICE=8,DUEL=9;
-    static final String[] NAMES={"Долина","Архипелаг","Библиотека","Песнь кита","Владения","Лабиринт","Дом","Дюны","Ледник","Цитадель","Астервик","Лунолесье","Солнцеград","Вулкан","Академия","Склеп","Осада","Темница","Пролив"};
+    static final String[] NAMES={"Долина","Архипелаг","Библиотека","Песнь кита","Владения","Лабиринт","Дом","Дюны","Ледник","Цитадель","Астервик","Лунолесье","Солнцеград","Вулкан","Академия","Склеп","Осада","Темница","Пролив","Врата"};
     static final String[] EVENTS={"Перенос","Метеорит","Пробуждение","Зима","Разлом","Извержение"};
     static final String[] SEASONS={"Весна","Лето","Осень","Зима"};
     static final String[] RANKS={"F","E","D","C","B","A","S"};
@@ -64,11 +64,12 @@ final class Journey {
     }
     boolean aerial(){return area==SKY||area==SONG||flight;}
     boolean free(){return area==SKY||area==SONG||area==DEEP||flight;}
-    boolean boss(Fox f){return area!=0&&!g.realm.city()&&g.foxes.length>0&&g.foxes[0]==f&&area!=HALL;}
+    boolean boss(Fox f){if(area==Gates.AREA)return g.gates.boss(f);return area!=0&&!g.realm.city()&&g.foxes.length>0&&g.foxes[0]==f&&area!=HALL;}
     boolean open(){return area==LAND||area==SAND||area==ICE;}
-    float size(){return g.realm.here()?g.realm.size(): area==DUEL?14:area==RUINS?16:area==HALL?6:area==DEEP?23:area==SONG?37:area==SKY?54:31;}
+    float size(){if(area==Gates.AREA)return 50;return g.realm.here()?g.realm.size(): area==DUEL?14:area==RUINS?16:area==HALL?6:area==DEEP?23:area==SONG?37:area==SKY?54:31;}
     int rank(){return Math.min(6,renown/4);}
     float floor(float x,float z){
+        if(area==Gates.AREA)return Trail.height(g.gates.id,x,z);
         if(g.realm.here())return g.realm.floor(x,z);
         if(area==0)return Valley.ground(x,z);
         if(area==SKY||area==SONG)return 0;
@@ -83,6 +84,7 @@ final class Journey {
     boolean solid(float x,float z,float r){
         if(area==0)return g.world.blocked(x,z,r);
         if(Math.max(Math.abs(x),Math.abs(z))>size()-r)return true;
+        if(area==Gates.AREA)return GateScene.solid(g.gates,x,z,r);
         if(g.realm.here())return g.realm.solid(x,z,r);
         if(portalBlocked(x,z,r))return true;
         if(area==RUINS)for(float[] w:MAZE)if(Math.abs(x-w[0])<w[2]+r&&Math.abs(z-w[1])<w[3]+r)return true;
@@ -103,6 +105,7 @@ final class Journey {
         float[] p=pits[pitIndex++%pits.length];p[0]=x;p[1]=z;p[2]=Math.min(6,r);p[3]=area;g.dirty=true;
     }
     void resetFoes(){
+        if(area==Gates.AREA){g.gates.spawn();return;}
         if(g.realm.here()){g.realm.resetFoes();return;}
         if(area==DUEL){g.duel.create();return;}
         if(area==0){g.foxes=valley;return;}
@@ -126,7 +129,7 @@ final class Journey {
         if(area==0){returnX=g.x;returnZ=g.z;valley=g.foxes;}
         g.blade.travel();area=id;transport=id==SKY?0:1;flight=false;first=false;melody=0;altitude=id==SKY?2.2f:id==SONG?3:id==DEEP?1:0;
         g.x=id==0?returnX:0;g.z=id==0?returnZ:id==DUEL?7:id==HALL?4:id==DEEP?11:13;
-        if(id>=Reign.CITY)g.realm.enter(id);
+        if(id==Gates.AREA)g.gates.reset();else if(id>=Reign.CITY)g.realm.enter(id);
         if(id==LAND)for(int i=0;i<residents.length;i++){
             residents[i].x=i%2==0?3:-3;residents[i].z=i*2-7;
         }
@@ -142,6 +145,7 @@ final class Journey {
         resetFoes();g.show(PLAY);g.dirty=true;
     }
     String foe(Fox f){
+        if(area==Gates.AREA)return g.gates.foe(f);
         if(g.realm.here())return g.realm.foeName(f);
         if(area==DUEL)return Duel.NAMES[g.duel.level];
         if(!boss(f))return area==RUINS?"Дозорный печати":area==LAND?"Тень разлома":Battle.FOES[f.species];
@@ -149,6 +153,8 @@ final class Journey {
     }
     void kill(Fox f){
         renown++;kills++;g.dirty=true;g.art.souls=Math.min(30,g.art.souls+1);
+        if(g.gates.relic==0)g.battle.heal(12);
+        if(area==Gates.AREA){g.gates.killed(f);return;}
         if(g.realm.here()){g.realm.killed(f);return;}
         if(area!=0)f.wait=9999;
         if(area==DUEL){g.duel.victory();return;}
@@ -166,6 +172,7 @@ final class Journey {
     }
     int live(){int k=0;for(Fox f:g.foxes)if(f.hp>0)k++;return k;}
     String nearby(){
+        if(area==Gates.AREA)return g.gates.useLabel();
         if(g.realm.here())return g.realm.useLabel();
         if(area==DUEL)return live()>0?"В долину":g.duel.level==3?"Новый турнир":"Следующий бой";
         if(area==0){
@@ -187,6 +194,7 @@ final class Journey {
         return "";
     }
     void use(){
+        if(area==Gates.AREA){g.gates.use();return;}
         if(g.realm.here()){g.realm.use();return;}
         if(area==DUEL){g.duel.next();return;}
         if(area==SKY){transport=transport==0?1:0;return;}
@@ -316,7 +324,7 @@ final class Journey {
         }
     }
     void fly(int mode){
-        if(area==HALL||area==RUINS||area==DUEL||area==DEEP||g.realm.here()&&!g.realm.city()){g.note("Нужно открытое небо");return;}
+        if(area==Gates.AREA||area==HALL||area==RUINS||area==DUEL||area==DEEP||g.realm.here()&&!g.realm.city()){g.note("Нужно открытое небо");return;}
         flight=!flight;transport=flight?mode:1;altitude=flight?3:0;g.show(PLAY);
     }
     void life(int n){

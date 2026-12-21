@@ -163,7 +163,8 @@ final class Actors {
     static void build(Mesh m,Game g,boolean title){
         float t=g.skyTime,x=title?0:g.x,z=title?13:g.z;
         m.game=title?null:g;
-        if(!title&&g.duel.here())Sanctum.court(m,g);
+        if(!title&&g.gates.here())GateScene.draw(m,g);
+        else if(!title&&g.duel.here())Sanctum.court(m,g);
         else if(!title&&g.realm.here())CrownScene.draw(m,g);
         else if(!title&&g.j.area!=0)Isles.draw(m,g);
         else{

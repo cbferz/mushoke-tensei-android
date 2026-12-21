@@ -102,6 +102,8 @@ final class Blade {
     void hit(Fox f,float amount,boolean heavy){
         Battle b=g.battle;
         g.fx.emit(imbue>0?school:Grimoire.HOLY,f.x,g.centre(f),f.z,heavy?1.23f:.71f,heavy?.47f:.29f);
+        if(g.gates.relic==1)g.mana=Math.min(g.capacity(),g.mana+6);
+        if(g.gates.relic==2)amount*=1.2f;
         if(f.mark>0)b.heal(7);
         if(f.broken>0){
             f.broken=f.strain=0;

@@ -28,7 +28,7 @@ final class Soundscape implements Runnable {
         }
         if(target<0)return;
         if(score==null){
-            try(AssetFileDescriptor fd=assets.openFd("score/"+target+".wav")){
+            try(AssetFileDescriptor fd=assets.openFd("score/"+target+".ogg")){
                 score=new MediaPlayer();
                 score.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build());
                 score.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());

@@ -8,7 +8,8 @@ in vec4 shadow;
 in vec2 tex;
 flat in int kind;
 uniform sampler2D atlas,dome;
-uniform sampler2DArray terrain,timber;
+uniform sampler2DArray terrain,timber,survey;
+uniform float mapped;
 uniform sampler2DShadow depthMap;
 uniform vec3 sun,air,eye,actor,spell,radiance;
 uniform float realm,season,day,time,cloud,mist,shadows,flash,rain;
@@ -42,7 +43,35 @@ void main(){
     vec3 t=top||!side?vec3(1,0,0):vec3(0,0,1);
     vec3 b=top?vec3(0,0,1):vec3(0,-1,0);
     vec2 st=vec2(dot(t,pos),dot(b,pos));
-    if(kind==1){
+    if(kind==19){
+        vec2 p=pos.xz;
+        vec4 field=vec4(.5,.5,.75,.0);
+        if(mapped>.5)field=texture(survey,vec3(p/112.+.5,0.));
+        vec3 stone=texture(terrain,vec3(p*.32,2.)).rgb;
+        vec3 rock=texture(terrain,vec3(p*.19,4.)).rgb;
+        vec3 moss=texture(terrain,vec3(p*.39,0.)).rgb;
+        vec3 land=moss*vec3(.69,1.22,.85);
+        vec3 trail=stone*vec3(.85,.96,.78);
+        gloss=.089;
+        if(realm==20.){
+            land=vec3(.78,.89,1.)*(.92+rock*.34);
+            trail=mix(stone,vec3(.48,.72,1.),.61);
+            gloss=.36;
+        }else if(realm==21.){
+            land=vec3(1.,.66,.35)*(.87+rock*.47);
+            trail=stone*vec3(1.48,1.07,.77);
+        }else if(realm==22.){
+            land=rock*vec3(.6,.52,.62);
+            trail=stone*vec3(.73,.58,.61);
+            float lava=(1.-smoothstep(.19,.35,field.b))*(1.-field.a);
+            land+=lava*vec3(2.,.39,.08)*(.91+.14*sin(time*2.+p.x));
+            glow=lava;
+        }
+        base=mix(land,trail,field.a)*(.33+.99*field.b);
+        n=normalize(n+vec3(field.r-.5,0.,field.g-.5)*1.69);
+        ambient=.54+.46*smoothstep(0.,.75,distance(pos,actor));
+        gloss+=rain*.31;
+    }else if(kind==1){
         vec2 p=pos.xz;
         float patchiness=noise(p*.29)+noise(p*2.7)*.4;
         float road=abs(p.x-1.6*sin(p.y*.16)*smoothstep(5.,15.,abs(p.y)));
@@ -182,6 +211,9 @@ void main(){
     if(realm==13.)c+=vec3(.38,.057,.006)*exp(-abs(abs(pos.x)-4.)*1.57)*exp(-abs(pos.y)*.71);
     if(realm==11.)c+=base*vec3(.28,.11,.14)*smoothstep(.3,1.,n.y);
     if(realm>=10.&&realm<=13.&&kind==3)c=mix(c,vec3(.32,.68,.86),.19);
+    if(realm==19.)c+=vec3(.027,.088,.061)*smoothstep(3.,7.,pos.y);
+    if(realm==20.)c+=vec3(.047,.084,.162)*max(0.,n.y);
+    if(realm==22.)c+=base*vec3(.54,.092,.03)*exp(-abs(pos.y)*.45);
     float r=distance(spell,pos);
     c+=radiance*(.26+base)*1.12/(1.+r*r*2.2);
     if(realm==2.){

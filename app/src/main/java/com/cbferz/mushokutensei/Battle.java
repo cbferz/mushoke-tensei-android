@@ -133,7 +133,7 @@ final class Battle {
             precision=.58f;amp*=1.24f;g.blade.focus=Math.min(100,g.blade.focus+9);
         }
         float duration=s.seconds*(1+.75f*charge);
-        float p=s.strength*(1+rank(s.school)*.08f)*amp*(g.art.circle?1.6f:1)*(g.art.drain>0?1.5f:1)*(g.realm.academy>=4?1.18f:1);
+        float p=(g.gates.relic==3?1.18f:1)*s.strength*(1+rank(s.school)*.08f)*amp*(g.art.circle?1.6f:1)*(g.art.drain>0?1.5f:1)*(g.realm.academy>=4?1.18f:1);
         if(s.form==Form.SHOT||s.form==Form.SPRAY||s.form==Form.BURST){
             int count=s.form==Form.SPRAY?(int)s.radius:1,free=0;
             for(Bolt b:g.bolts)if(b.life<=0)free++;
@@ -146,7 +146,7 @@ final class Battle {
         g.spend(price);g.blade.infuse(s.school,9+4*charge);castElevation=pitch;g.cast=.51f;lastId=s.id;g.sfx=1;
         g.castCd=cooldownLength=.58f+Math.max(0,cost(s)-16)*.013f;g.facing=a;
         sealTime=.68f;sealR=1.5f;sealX=g.x;sealZ=g.z;sealAngle=a;
-        practice(s.school,1);
+        practice(s.school,1);g.gates.cast(s.school);
         boolean shot=s.form==Form.SHOT||s.form==Form.SPRAY||s.form==Form.BURST;
         g.fx.emit(s.school+(s.id>=84||aim.precise()?12:0),g.x+.46f*sin(a),g.y+1.14f,g.z+.46f*cos(a),
                   (shot?.78f:1.55f)+charge*.59f,shot?.37f:.78f);
@@ -453,7 +453,7 @@ final class Battle {
             if(parry>0||reflect>0){damage(f,parry>0?48:32,0x91f5ff);push(f,g.x,g.z,12);}
             g.burst(g.x,g.y+.8f,g.z,0x78edff);g.sfx=2;return;
         }
-        g.health-=(f.species==3?23:15)*(armor>0?.5f:1)*(1-g.art.gear*.07f);g.hit=.58f;g.sfx=4;g.dirty=true;
+        g.health-=(g.gates.here()&&g.gates.hard?1.25f:1)*(f.species==3?23:15)*(armor>0?.5f:1)*(1-g.art.gear*.07f);g.hit=.58f;g.sfx=4;g.dirty=true;
         if(immune<=0){
             if(f.species==1)poison=7;
             if(f.species==2)chill=4;

@@ -43,7 +43,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         surface.setPreserveEGLContextOnPause(true);surface.setRenderer(this);
         surface.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
         root.addView(surface);hud=new Overlay();
-        String[] cards={"sky.jpg","deep.jpg","song.jpg","elements.png"};
+        String[] cards={"sky.jpg","deep.jpg","song.jpg","elements.png","gates.webp"};
         for(int i=0;i<cards.length;i++)try(InputStream in=getAssets().open("atlas/"+cards[i])){
             hud.ui.covers[i]=BitmapFactory.decodeStream(in);
         }catch(IOException e){android.util.Log.w("Valley","Missing illustration",e);}
@@ -138,7 +138,7 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
         if(obj.getInt("schema")!=4||!obj.getBoolean("active"))throw new IOException("Invalid save");
         Map<String,Object> fields=Progress.encode(new Game());
         for(String k:fields.keySet()){
-            if(!obj.has(k)&&(k.startsWith("c.")||k.equals("tournament")||k.equals("trophies")||k.equals("blade")||k.equals("focus")))continue;
+            if(!obj.has(k)&&(k.startsWith("gate.")||k.startsWith("c.")||k.equals("tournament")||k.equals("trophies")||k.equals("blade")||k.equals("focus")))continue;
             Object value=obj.get(k);
             if(fields.get(k) instanceof Boolean?!(value instanceof Boolean):!(value instanceof Number))
                 throw new IOException("Bad field");
@@ -208,6 +208,10 @@ public final class MainActivity extends Activity implements GLSurfaceView.Render
     }
     @Override public byte[] read(String file)throws IOException{
         try(InputStream in=getAssets().open(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            if(file.endsWith(".land")){
+                byte[] raw=new byte[in.available()];
+                new java.io.DataInputStream(in).readFully(raw);return raw;
+            }
             byte[] buf=new byte[16384];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
             return out.toByteArray();
         }

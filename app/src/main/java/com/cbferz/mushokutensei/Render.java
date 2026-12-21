@@ -156,6 +156,8 @@ final class Render {
     int width=1,height=1;
     boolean title;
     Render(Source src,Valley valley)throws IOException{
+        files=src;
+        glGenTextures(1,land,0);glGenBuffers(1,land,1);
         String vertex=shader(src,"world.vert"),frag=shader(src,"world.frag"),z=shader(src,"depth.frag");
         String rig=vertex.replace("#version 300 es","#version 300 es\n#define HERO");
         world=new Program(vertex,frag);avatar=new Program(rig,frag);sky=new Program(shader(src,"sky.vert"),shader(src,"sky.frag"));
@@ -192,6 +194,48 @@ final class Render {
         glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     }
     final int stream;
+    final Source files;
+    final int[] land=new int[2];
+    int loaded=-1,strip,side,fieldCount;
+    ByteBuffer line;
+    // Keep only one survey resident. Read two strips per frame so entering a map
+    // doesn't force the GL thread to copy 64 MiB in a single frame.
+    void landscape(Game game){
+        int next=game.gates.id;
+        if(loaded!=next){
+            Mesh mesh=new Mesh(248000);
+            GateScene.bake(mesh,game);fieldCount=mesh.count;
+            buffer(mesh,land[1],GL_STATIC_DRAW);
+            loaded=next;strip=0;
+        }
+        if(strip>=32||strip<0)return;
+        glActiveTexture(GL_TEXTURE0+8);
+        glBindTexture(GL_TEXTURE_2D_ARRAY,land[0]);
+        try{
+            for(int i=0;i<2;i++){
+                byte[] src=files.read("routes/"+next+"_"+strip+".land");
+                int source=(int)Math.sqrt(src.length*8);
+                if(side==0){
+                    int[] size=new int[1];glGetIntegerv(GL_MAX_TEXTURE_SIZE,size,0);
+                    side=Math.min(source,size[0]>=4096?4096:2048);
+                    line=Hero.direct(side*side/8);
+                    glTexStorage3D(GL_TEXTURE_2D_ARRAY,1+Integer.numberOfTrailingZeros(side),GL_RGBA8,side,side,1);
+                    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+                }
+                line.clear();
+                if(side==source)line.put(src);
+                else for(int row=0;row<source/32;row+=2)
+                    for(int j=0;j<source;j+=2)line.put(src,4*(row*source+j),4);
+                line.flip();
+                glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,strip*side/32,0,side,side/32,1,GL_RGBA,GL_UNSIGNED_BYTE,line);
+                if(++strip==32)glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+            }
+        }catch(IOException e){strip=-1;}
+        glActiveTexture(GL_TEXTURE0);
+    }
     String shader(Source src,String path)throws IOException{
         return new String(src.read("shaders/"+path),UTF_8).replace("#include_noise",new String(src.read("shaders/noise.glsl"),UTF_8));
     }
@@ -219,8 +263,8 @@ final class Render {
             float blend=sin(PI*sat(game.art.cinema/.53f));
             yaw=turn(yaw,game.art.finalYaw+.43f,blend);range*=1-.32f*blend;tilt-=.14f*blend;
         }
-        if(!title&&game.duel.here()&&!game.j.first){
-            float offset=.73f*(1-ease(aim.focus));
+        if(!title&&(game.duel.here()||game.gates.here())&&!game.j.first){
+            float offset=(game.gates.here()?1.12f:.73f)*(1-ease(aim.focus));
             tx+=cos(yaw)*offset;tz+=sin(yaw)*offset;ty+=.26f;
         }
         if(!title&&aim.focus>0){
@@ -282,6 +326,13 @@ final class Render {
         b=.29f+day*.61f-dusk*.36f-cloud*.15f*day;
         mist=(!title&&game.weather==1)?.0015f:.000095f+cloud*.00013f;
         if(!title)switch(game.j.area){
+            case Gates.AREA:
+                switch(game.gates.zone()){
+                    case 0:r=.38f;g=.62f;b=.59f;mist=.00042f;break;
+                    case 1:r=.47f;g=.61f;b=.86f;mist=.00036f;day=.72f;break;
+                    case 2:r=1;g=.73f;b=.46f;mist=.00035f;break;
+                    case 3:r=.75f;g=.24f;b=.21f;mist=.0004f;day=.59f;break;
+                }break;
             case Reign.CRYPT:r=.12f;g=.16f;b=.26f;mist=.0031f;day=.56f;break;
             case Reign.CITY+1:r=.89f;g=.68f;b=.81f;mist=.00031f;break;
             case Reign.CITY+2:r=.98f;g=.76f;b=.52f;mist=.00051f;break;
@@ -297,7 +348,8 @@ final class Render {
     void prepare(Program p,Game game,boolean z){
         glUseProgram(p.id);p.value("time",game.skyTime);p.matrix("vp",z?shadow:vp);
         if(z)return;
-        p.value("realm",title?0:game.j.area);p.value("season",title?0:game.j.season);
+        p.value("realm",title?0:game.gates.here()?19+game.gates.zone():game.j.area);
+        glUniform1i(p.loc("survey"),8);p.value("mapped",strip==32?1:0);p.value("season",title?0:game.j.season);
         p.matrix("lightVP",shadow);
         Game.Bolt active=null;
         for(Game.Bolt bolt:game.bolts)if(bolt.life>0){active=bolt;break;}
@@ -337,6 +389,7 @@ final class Render {
             }
             draw(t.buffer,t.count);
         }
+        if(!title&&game.gates.here())draw(land[1],fieldCount);
         draw(stream,dynamic.count);
         if(!title&&!z&&game.j.first&&game.screen!=Game.Screen.DIALOG)return;
         Program p=z?heroDepth:avatar;prepare(p,game,z);
@@ -352,7 +405,8 @@ final class Render {
         glDisableVertexAttribArray(3);glDisableVertexAttribArray(4);
     }
     void frame(Game game){
-        camera(game);hero.animate(game,title);dynamic.clear();
+        camera(game);if(!title&&game.gates.here())landscape(game);
+        hero.animate(game,title);dynamic.clear();
         Actors.build(dynamic,game,title);Effects.regalia(dynamic,game,title,hero);if(!title){Effects.sword(dynamic,game,hero);Effects.charge(dynamic,game,hero);}buffer(dynamic,stream,GL_STREAM_DRAW);
         if(game.detail){
             glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glBindFramebuffer(GL_FRAMEBUFFER,names[2]);

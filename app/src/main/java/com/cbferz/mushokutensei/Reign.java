@@ -40,7 +40,7 @@ final class Reign {
     }
     boolean city(){return g.j.area>=CITY&&g.j.area<COLLEGE;}
     int area(){return g.j.area;}
-    boolean here(){return area()>=CITY;}
+    boolean here(){return area()>=CITY&&area()<=SEA;}
     int shields(){return Integer.bitCount(alliance);}
     int lands(){int n=0;for(int k:owner)if(k==4)n++;return n;}
     boolean king(){return lands()==4;}

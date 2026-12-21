@@ -13,6 +13,63 @@ public final class Checks {
     }
     static void ticks(Game g,int n){for(int i=0;i<n;i++)g.advance(STEP);}
     static Game play(){Game g=new Game();g.show(PLAY);return g;}
+    static void gates(){
+        Game g=new Game();Layout h=new Layout();Controls c=new Controls();
+        h.draw(g,1280);c.down(g,h,1,1050,484);
+        expect(g.screen==GATES,"discover campaign");
+        g.back();expect(g.screen==TITLE&&!g.started,"campaign back before new game");
+        g.gates.launch(3,false);expect(!g.started,"locked boss");
+        Mesh mesh=new Mesh(240000);
+        for(int n=0;n<16;n++){
+            Gates a=g.gates;
+            a.launch(n,false);expect(a.here()&&n==a.id&&g.screen==PLAY,"enter stage "+n);
+            expect(!g.realm.here()&&g.foxes.length>0&&g.musicTrack()<19,"separate terrain "+n);
+            for(int i=0;i<153;i++){
+                float z=40-i*.5f,x=Trail.road(n,z);
+                expect(!g.blocked(x,z,.32f)&&Float.isFinite(g.floor(x,z)),"traversable path "+n+" at "+z);
+            }
+            mesh.clear();GateScene.bake(mesh,g);
+            expect(mesh.count>75000&&mesh.count<248000&&mesh.count%3==0,"scene budget "+n);
+            mesh.clear();Actors.build(mesh,g,false);expect(mesh.count<96000,"creature budget "+n);
+            int gold=g.gold;
+            g.x=a.cacheX();g.z=a.cacheZ();expect(!g.blocked(g.x,g.z,.32f),"cache access "+n);
+            g.j.use();g.j.use();expect(a.found()&&g.gold==gold+30,"finite chest "+n);
+            if(a.type()==Gates.HUNT){
+                for(Fox f:g.foxes)g.battle.damage(f,9999,0);
+            }else if(a.type()==Gates.BOSS){
+                Fox f=g.foxes[0];g.x=f.x;g.z=f.z+2;g.y=g.floor(g.x,g.z);a.hazard(3);
+                expect(a.warning>0&&a.struck(g.x,g.z),"hazard active "+n);
+                expect(!a.struck(g.x+11,g.z+13),"dodgeable "+n);
+                g.battle.damage(f,9999,0);
+                expect(a.relic==n/4,"equip cleared boss");
+            }else if(a.type()==Gates.ESCORT){
+                for(int i=0;i<2040;i++){g.x=Trail.road(n,a.follower);g.z=a.follower;a.tick(STEP);}
+            }else{
+                if(a.type()==Gates.RACE){a.stage=1;a.tick(100);expect(a.stage==0&&g.z==40,"race retry");}
+                if(a.type()==Gates.SEQUENCE){g.x=a.x(3);g.z=a.z(3);a.use();expect(a.stage==0,"wrong rune");}
+                for(int i=0;i<3;i++){
+                    g.x=a.x(a.point());g.z=a.z(a.point());g.y=g.floor(g.x,g.z);
+                    if(a.type()==Gates.CAST){
+                        a.cast(9);expect(a.stage==i,"wrong element");
+                        g.castCd=0;g.mana=100;g.battle.assign(0,a.required()*7);g.battle.switchSlot(0);g.action(CAST);
+                    }else if(a.type()==Gates.RACE||a.type()==Gates.HOLD)a.tick(5.1f);
+                    else g.j.use();
+                    expect(a.stage==i+1,"mission step "+n+"/"+i);
+                    if(i==0){g=Progress.decode(Progress.encode(g));a=g.gates;g.show(PLAY);expect(a.stage==1&&a.found(),"stage saved");}
+                }
+            }
+            expect(a.done&&a.found(),"stage won "+n);
+            gold=g.gold;a.earn();expect(gold==g.gold,"no double reward");
+            g=Progress.decode(Progress.encode(g));a=g.gates;
+            expect(a.done&&a.id==n&&a.found(),"return to completed map");
+            a.launch(n,true);expect(a.hard&&!a.done,"elite unlocked");
+            g.j.go(0);expect(!a.here()&&g.foxes.length==DENS.length,"valley remains intact");
+        }
+        expect(g.gates.cleared==65535&&g.gates.caches==65535,"entire campaign");
+        Map<String,Object> fields=Progress.encode(g);
+        fields.keySet().removeIf(k->k.startsWith("gate."));
+        Game legacy=Progress.decode(fields);expect(legacy.gates.cleared==0&&legacy.gates.relic==-1,"2.0 migration");
+    }
     static void map(){
         Game g=play();
         expect(!g.world.blocked(g.x,g.z,.32f),"spawn");
@@ -551,7 +608,7 @@ public final class Checks {
         old=Progress.decode(m);expect(old.duel.level==3&&old.blade.rank==4&&old.blade.focus==0,"corrupt sword save");
     }
     public static void main(String[] args) throws java.io.IOException {
-        checks=0;tempest();radiance();map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
+        checks=0;gates();tempest();radiance();map();fight();economy();progress();touch();spells();swordAndParty();bookTouch();freeCast();archery();gait();geometry();atlas();adventure();maze();runes();steel();duels();CampaignChecks.run();
         System.out.println("Passed "+checks+" checks.");
     }
 }

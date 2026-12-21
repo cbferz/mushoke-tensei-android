@@ -66,6 +66,9 @@ final class Controls {
             g=Progress.decode(g.j.before);g.show(action==HOME?TITLE:PLAY);g.dirty=true;
             release(g);ui.count=0;return g;
         }
+        if(g.screen==GATES||action==GateMenu.OPEN||action==GateMenu.TRACK){
+            GateMenu.action(g,action);ui.count=0;release(g);return g;
+        }
         if(g.screen==CROWNS){Crowns.action(g,action);ui.count=0;release(g);return g;}
         if(action==Crowns.OPEN){
             if(!g.started){g.j.go(Reign.CITY);g.started=true;}
@@ -114,7 +117,7 @@ final class Controls {
             case BACK:g.back();break;
             case Atlas.OPEN:if(g.j.area==Reign.GAOL)g.note("Ключ у западной стены");else Atlas.open(g,0);break;
             case Atlas.USE:g.j.use();break;
-            case OPEN_MAP:if(g.j.area==Reign.GAOL)g.note("Ключ у западной стены");else if(g.realm.here())g.realm.menu(g.j.area==Reign.CRYPT?4:0);else if(g.j.area!=0)Atlas.open(g,0);else g.show(MAP);break;
+            case OPEN_MAP:if(g.gates.here())g.gates.menu();else if(g.j.area==Reign.GAOL)g.note("Ключ у западной стены");else if(g.realm.here())g.realm.menu(g.j.area==Reign.CRYPT?4:0);else if(g.j.area!=0)Atlas.open(g,0);else g.show(MAP);break;
             case OPEN_BAG:g.show(BAG);break;
             case SETTINGS_BTN:g.show(SETTINGS);break;
             case HELP_BTN:g.show(HELP);break;

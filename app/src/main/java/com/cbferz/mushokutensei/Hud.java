@@ -82,6 +82,7 @@ abstract class Hud {
     void draw(Game g,float width){
         w=width;mid=w/2;count=0;
         switch(g.screen){
+            case GATES:GateMenu.draw(this,g);break;
             case CROWNS:Crowns.draw(this,g);break;
             case ATLAS:Atlas.draw(this,g);break;
             case SUCCESSION:case LOAD:
@@ -139,10 +140,10 @@ abstract class Hud {
             float a=(i*41+t*(7+i%5))%640;
             circle(w*.43f+(i*79)%(w*.53f)+9*sin(a*.031f),652-a,1+i%3,0,0x78ffd193);
         }
-        text("A E T H E R    /    2.0",x,26,15,GOLD);
+        text("A E T H E R    /    2.1",x,26,15,GOLD);
         text("О Д И Н О Ч Н А Я   И Г Р А",w-288,26,14,DIM);
         line(x,109,x+48,109,2,GOLD);diamond(x+56,109,5,GOLD);
-        text("Г Р А Н Ь    Б У Р И",x+76,109,17,GOLD);
+        text("В Р А Т А    З А К А Т А",x+76,109,17,GOLD);
         label("Долина",x,180,82,PAPER,0,true);
         label("Эфира",x,261,87,PAPER,0,true);
         float span=425;
@@ -159,6 +160,11 @@ abstract class Hud {
         }else text("12 школ магии     /     96 заклинаний",x,461,20,DIM);
         menuLine(SETTINGS_BTN,"Настройки",x,595,335);
         menuLine(HELP_BTN,"Управление",x,681,335);
+        rect(w-434,435,394,92,10,0xf3132a36);
+        art(4,w-427,442,117,78);
+        text("Врата заката",w-292,468,26,GOLD);
+        text("Кампания   ·   "+Integer.bitCount(g.gates.cleared)+" / 16",w-292,502,19,SEA);
+        zone(GateMenu.OPEN,w-237,481,197,46);
         rect(w-434,544,394,80,10,0xeb102431);
         diamond(w-387,584,13,GOLD);diamond(w-387,584,7,INK);
         text("Четыре короны",w-350,583,25,PAPER);
@@ -245,7 +251,10 @@ abstract class Hud {
         orb(SPRINT,9,154,375,38,g.sprint||g.pace>1.1f?SEA:GOLD,true);
         orb(DRINK,5,302,621,35,RED,g.health<100&&g.potions>0);circle(330,648,17,0,DARK);center(""+g.potions,330,648,17,PAPER);
         Book.toolbar(this,g);
-        if(!g.aim.held&&g.j.area!=Reign.GAOL){
+        if(g.gates.here())GateMenu.hud(this,g);
+        else if(!g.aim.held&&g.j.area!=Reign.GAOL){
+            rect(38,198,169,54,16,DARK);diamond(64,225,11,SEA);center("Врата",132,225,20,SEA);
+            zone(GateMenu.OPEN,122,225,84,27);
             rect(38,270,169,54,16,DARK);diamond(64,297,11,GOLD);center("Короны",132,297,20,GOLD);
             zone(Crowns.OPEN,122,297,84,27);
         }
@@ -262,7 +271,7 @@ abstract class Hud {
         if(g.j.area==Reign.SIEGE)status=r.wonSiege?"Победа":(r.gate>0?"Ворота "+(int)Math.ceil(r.gate):"Прорыв")+"  ·  Отряд "+(int)Math.ceil(r.allyHealth)+"  ·  "+Reign.ORDERS[r.order];
         if(g.j.area==Reign.COLLEGE)status=r.passed?"Зачёт":Reign.CLASSES[r.exam]+"  ·  "+(int)Math.max(0,r.examTime)+" с";
         if(r.city()&&r.alarm>0)status="Розыск  "+r.alarm+" / 3";
-        if(status!=null&&!g.waypoint&&!g.duel.here()){
+        if(status!=null&&!g.gates.here()&&!g.waypoint&&!g.duel.here()){
             rect(mid-171,111,342,42,12,GLASS);Crowns.fit(this,status,mid,132,325,18,GOLD);
         }
         orb(WARD,2,w-271,609,46,SEA,g.wardCd<=0&&g.mana>=25);

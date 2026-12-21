@@ -41,5 +41,20 @@ void main(){
     if(realm==11.)c+=vec3(.24,.063,.17)*(1.-high);
     if(realm==13.)c=mix(vec3(.94,.31,.095),vec3(.19,.084,.2),smoothstep(.0,.65,d.y))*(.57+c*.58);
     if(realm==9.)c=mix(vec3(.87,.41,.19),vec3(.16,.11,.21),smoothstep(.0,.6,d.y))*(.62+c*.52);
+    if(realm==19.)c=mix(air,c*vec3(.69,1.05,.86),smoothstep(.015,.45,d.y));
+    if(realm==20.){
+        c=mix(air,vec3(.076,.082,.231),smoothstep(.0,.54,d.y));
+        float a=.34+.091*sin(d.x*7.+time*.13)+.18*d.z;
+        c+=exp(-abs(d.y-a)*8.)*noise(d.xz*vec2(67.,1.)+time*.13)*vec3(.1,1.,.81);
+        c+=exp(-abs(d.y-a-.16)*8.)*vec3(.19,.075,.36);
+        c+=stars*.83;
+    }
+    if(realm==21.)c=mix(vec3(1.,.66,.23),vec3(.39,.146,.33),high)+c*.28;
+    if(realm==22.||realm==21.){
+        if(realm==22.)c=mix(vec3(.92,.23,.09),vec3(.068,.045,.143),high)*(.53+.68*n);
+        float ring=distance(d,normalize(vec3(.24,.325,-1.)));
+        c+=vec3(1.25,.65,.24)*exp(-abs(ring-.111)*21.);
+        c=mix(realm==22.?vec3(.071,.029,.057):vec3(1.,.96,.68),c,smoothstep(.102,.11,ring));
+    }
     color=vec4(c,1.-shadows);
 }
